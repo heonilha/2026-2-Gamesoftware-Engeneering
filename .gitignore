@@ -1,0 +1,29 @@
+# Visual Studio user/cache files
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build outputs
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Bb]uild/
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.idb
+*.iobj
+*.ipdb
+*.log
+*.tlog/
+*.exp
+*.lib
+!SimpleGame/Dependencies/**/*.lib
+
+# IntelliSense / build cache
+*.ipch
+ipch/
