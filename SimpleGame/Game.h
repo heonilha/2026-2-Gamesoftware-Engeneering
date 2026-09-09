@@ -43,8 +43,17 @@ private:
 	void TryInteract();
 	void GetTileColor(int x, int y, float& r, float& g, float& b) const;
 	void ProjectToScreen(float worldX, float worldY, float& screenX, float& screenY) const;
+
+	void PushRect(std::vector<DrawItem>& items, float depthKey, float screenX, float screenY,
+		float sizeX, float sizeY, float r, float g, float b, float a) const;
+	void PushOutlinedRect(std::vector<DrawItem>& items, float depthKey, float screenX, float screenY,
+		float sizeX, float sizeY, float r, float g, float b, float a) const;
+
+	void AddSkyDraws(std::vector<DrawItem>& items) const;
 	void AddCharacterDraws(std::vector<DrawItem>& items, float worldX, float worldY,
-		float bodyR, float bodyG, float bodyB, bool showQuestMarker) const;
+		float outfitR, float outfitG, float outfitB, bool showQuestMarker) const;
+	void AddTreeDraws(std::vector<DrawItem>& items, float worldX, float worldY) const;
+	void AddBushDraws(std::vector<DrawItem>& items, float worldX, float worldY) const;
 
 	static const int WORLD_SIZE = 8;
 
@@ -53,8 +62,12 @@ private:
 	bool m_MoveLeft = false;
 	bool m_MoveRight = false;
 
+	float m_TimeSeconds = 0.f;
+
 	Vec2 m_PlayerPos;
 	std::vector<Villager> m_Villagers;
+	std::vector<Vec2> m_TreePositions;
+	std::vector<Vec2> m_BushPositions;
 	int m_GreetedCount = 0;
 	bool m_QuestComplete = false;
 
