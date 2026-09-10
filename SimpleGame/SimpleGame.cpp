@@ -1,4 +1,4 @@
-﻿/*
+/*
 Copyright 2022 Lee Taek Hee (Tech University of Korea)
 
 This program is free software: you can redistribute it and/or modify
@@ -9,37 +9,64 @@ but WITHOUT ANY WARRANTY.
 */
 
 #include "stdafx.h"
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
+#include <string>
+
 #include "Dependencies\glew.h"
 #include "Dependencies\freeglut.h"
 
-#include "Renderer.h"
 #include "Game.h"
+#include "Input.h"
+#include "Renderer.h"
 
-Renderer *g_Renderer = NULL;
-Game *g_Game = NULL;
-
-int g_LastTimeMs = 0;
-float g_Accumulator = 0.f;
-const float FIXED_DT = 1.0f / 60.0f; // fixed-timestep simulation, decoupled from render rate
-
-void RenderScene(void)
+namespace
 {
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glClearColor(0.53f, 0.72f, 0.82f, 1.0f);
+	const int WINDOW_W = 1280;
+	const int WINDOW_H = 720;
+	const float FIXED_DT = 1.0f / 60.0f; // fixed-timestep simulation, decoupled from render rate
 
-	g_Game->Render(g_Renderer);
+	Renderer* g_Renderer = nullptr;
+	Game* g_Game = nullptr;
+	int g_LastTimeMs = 0;
+	float g_Accumulator = 0.f;
 
+	// --shot <file> [--scene N] [--frames N]: render a scripted scene and save a PNG
+	std::string g_ShotPath;
+	int g_ShotFrames = 90;
+	int g_Frame = 0;
+}
+
+void RenderScene()
+{
+	if (!g_ShotPath.empty() && ++g_Frame >= g_ShotFrames)
+	{
+		g_Game->RequestScreenshot(g_ShotPath);
+		g_Game->Render();
+		exit(0);
+	}
+	g_Game->Render();
 	glutSwapBuffers();
 }
 
-void Idle(void)
+void Idle()
 {
-	int nowMs = glutGet(GLUT_ELAPSED_TIME);
+	if (!g_ShotPath.empty())
+	{
+		g_Game->Update(FIXED_DT);
+		glutPostRedisplay();
+		return;
+	}
+	const int nowMs = glutGet(GLUT_ELAPSED_TIME);
 	float frameTime = (nowMs - g_LastTimeMs) / 1000.0f;
 	g_LastTimeMs = nowMs;
-
-	if (frameTime > 0.25f) frameTime = 0.25f; // avoid a spiral of death after a stall
+	if (frameTime > 0.25f)
+		frameTime = 0.25f; // avoid a spiral of death after a stall
 
 	g_Accumulator += frameTime;
 	while (g_Accumulator >= FIXED_DT)
@@ -47,73 +74,63 @@ void Idle(void)
 		g_Game->Update(FIXED_DT);
 		g_Accumulator -= FIXED_DT;
 	}
-
-	RenderScene();
+	glutPostRedisplay();
 }
 
-void MouseInput(int button, int state, int x, int y)
+void Reshape(int w, int h)
 {
+	g_Renderer->Resize(w, h);
 }
 
-void KeyInput(unsigned char key, int x, int y)
+int main(int argc, char** argv)
 {
-	g_Game->OnKeyDown(key);
-}
+	int scene = 0;
+	for (int i = 1; i + 1 < argc; ++i)
+	{
+		if (strcmp(argv[i], "--shot") == 0)
+			g_ShotPath = argv[++i];
+		else if (strcmp(argv[i], "--scene") == 0)
+			scene = atoi(argv[++i]);
+		else if (strcmp(argv[i], "--frames") == 0)
+			g_ShotFrames = atoi(argv[++i]);
+	}
 
-void KeyUpInput(unsigned char key, int x, int y)
-{
-	g_Game->OnKeyUp(key);
-}
-
-void SpecialKeyInput(int key, int x, int y)
-{
-}
-
-int main(int argc, char **argv)
-{
-	// Initialize GL things
 	glutInit(&argc, argv);
 	glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
-	glutInitWindowPosition(0, 0);
-	glutInitWindowSize(500, 500);
-	glutCreateWindow("Game Software Engineering KPU");
+	glutInitWindowPosition(40, 40);
+	glutInitWindowSize(WINDOW_W, WINDOW_H);
+	glutCreateWindow("Haetsal Village");
 
 	glewInit();
-	if (glewIsSupported("GL_VERSION_3_0"))
-	{
-		std::cout << " GLEW Version is 3.0\n ";
-	}
-	else
-	{
-		std::cout << "GLEW 3.0 not supported\n ";
-	}
+	if (!glewIsSupported("GL_VERSION_3_3"))
+		std::cout << "OpenGL 3.3 is not supported on this GPU.\n";
 
-	// Initialize Renderer
-	g_Renderer = new Renderer(500, 500);
+	HWND hwnd = WindowFromDC(wglGetCurrentDC());
+	Input::SetWindow(hwnd);
+	SetWindowTextW(hwnd, L"햇살마을 - 게임소프트웨어공학");
+
+	g_Renderer = new Renderer(WINDOW_W, WINDOW_H);
 	if (!g_Renderer->IsInitialized())
+		std::cout << "Renderer could not be initialized..\n";
+	g_Game = new Game(g_Renderer);
+	if (!g_Game->IsReady())
+		std::cout << "Some assets failed to load. Run from the SimpleGame folder (Assets/, Shaders/).\n";
+
+	if (!g_ShotPath.empty())
 	{
-		std::cout << "Renderer could not be initialized.. \n";
+		g_Game->SetInputEnabled(false);
+		g_Game->SetupDebugScene(scene);
 	}
-
-	g_Game = new Game();
 	g_LastTimeMs = glutGet(GLUT_ELAPSED_TIME);
-
-	std::cout << "=== 마을 튜토리얼 ===\n";
-	std::cout << "WASD: 이동, SPACE: 근처 마을 사람에게 인사\n";
-	std::cout << "보라색 마을 사람 3명과 인사를 나누면 튜토리얼이 끝납니다.\n";
 
 	glutDisplayFunc(RenderScene);
 	glutIdleFunc(Idle);
-	glutKeyboardFunc(KeyInput);
-	glutKeyboardUpFunc(KeyUpInput);
-	glutMouseFunc(MouseInput);
-	glutSpecialFunc(SpecialKeyInput);
+	glutReshapeFunc(Reshape);
+	glutIgnoreKeyRepeat(1);
 
 	glutMainLoop();
 
 	delete g_Game;
 	delete g_Renderer;
-
-    return 0;
+	return 0;
 }
-

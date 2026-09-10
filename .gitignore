@@ -27,3 +27,7 @@ x86/
 # IntelliSense / build cache
 *.ipch
 ipch/
+
+# In-game F12 screenshots
+SimpleGame/screenshots/
+__pycache__/

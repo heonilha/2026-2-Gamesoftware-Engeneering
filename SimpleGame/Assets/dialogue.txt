@@ -1,0 +1,312 @@
+# 햇살마을 튜토리얼 대사 스크립트
+#
+# [노드ID]
+# speaker: 말하는 캐릭터 id (narration = 독백, 이름표/초상화 없음)
+# face:    normal | happy | worried  (초상화 표정)
+# text:    대사 (\n 으로 줄바꿈)
+# next:    다음 노드 (없으면 대화 종료)
+# memory:  이 대사가 나오면 speaker 가 플레이어에 대해 기억하는 한 줄
+# action:  start_quest | greet | finish_tutorial
+# choice:  말투 | 호감도 변화 | 선택지 문장 | 이어질 노드
+
+# ---------------------------------------------------------------- 도착
+[intro_1]
+speaker: narration
+text: 버스가 흙먼지를 일으키며 떠나고, 풀냄새 섞인 봄바람이 불어왔다.
+next: intro_2
+
+[intro_2]
+speaker: narration
+text: 오늘부터 내가 살게 될 곳, 햇살마을. 짐은 미리 부쳐 두었으니 몸만 오면 된다고 했다.
+next: intro_3
+
+[intro_3]
+speaker: narration
+text: 우선 이장님께 인사부터 드리자. 길을 따라 쭉 가면 나오는 광장, 마을회관에 계신다고 했다.
+
+# ---------------------------------------------------------------- 이장
+[elder_intro]
+speaker: elder
+face: happy
+text: 어이구, 자네가 이번에 서울에서 내려온다던 그 청년인가? 먼 길 오느라 고생 많았네!
+next: elder_intro2
+
+[elder_intro2]
+speaker: elder
+face: normal
+text: 나는 이 마을 이장 박정만일세. 작은 마을이라 다들 서로 얼굴을 알고 지내지.
+choice: friendly | 12 | 네, 반갑습니다 이장님! 앞으로 잘 부탁드려요! | elder_r_friendly
+choice: polite | 8 | 처음 뵙겠습니다. 앞으로 신세 좀 지겠습니다. | elder_r_polite
+choice: cold | -6 | …네. 짐 정리할 게 많아서요. | elder_r_cold
+
+[elder_r_friendly]
+speaker: elder
+face: happy
+text: 허허, 인사성 한번 밝구먼! 자네 같은 사람이 와서 마을이 다 환해지겠어.
+memory: 첫 만남에 밝게 인사해 준 청년
+next: elder_quest
+
+[elder_r_polite]
+speaker: elder
+face: normal
+text: 그래그래, 예의가 바른 사람이구먼. 여기선 편하게 지내게나.
+memory: 예의 바르게 인사한 청년
+next: elder_quest
+
+[elder_r_cold]
+speaker: elder
+face: worried
+text: 어, 어흠… 그래, 이사 오느라 피곤하겠지. 너무 긴장하지 말게.
+memory: 첫 만남에 조금 퉁명스러웠던 청년
+next: elder_quest
+
+[elder_quest]
+speaker: elder
+face: normal
+text: 그럼 이장으로서 부탁 하나 하지. 앞으로 자주 볼 이웃 세 사람한테 인사를 드리고 오게.
+next: elder_quest2
+
+[elder_quest2]
+speaker: elder
+face: normal
+text: 잡화점의 소희, 동쪽 밭의 덕배, 그리고 남쪽 연못가 정자에 계신 순자 할머니일세.
+action: start_quest
+next: elder_quest3
+
+[elder_quest3]
+speaker: elder
+face: happy
+text: 시골 사람들은 첫인사를 오래 기억한다네. 마음을 담아서 인사하게나!
+
+[elder_waiting]
+speaker: elder
+face: normal
+text: 아직 인사 못 드린 분이 있는 모양이구먼. 오른쪽 위 지도에 느낌표로 표시된 곳을 찾아가 보게.
+
+[elder_finish]
+speaker: elder
+face: happy
+text: 오, 벌써 다 돌고 왔는가? 발이 빠르구먼!
+next: elder_finish2
+
+[elder_finish2]
+speaker: elder
+face: normal
+text: {summary}
+next: elder_finish3
+
+[elder_finish3]
+speaker: elder
+face: happy
+text: 이제 자네도 어엿한 햇살마을 사람일세. 앞으로 잘 지내보세나!
+action: finish_tutorial
+
+[elder_after]
+speaker: elder
+face: happy
+text: 마을은 좀 둘러봤나? 궁금한 게 있으면 언제든 회관으로 오게.
+
+# ---------------------------------------------------------------- 한소희 (잡화점)
+[sohee_early]
+speaker: sohee
+face: happy
+text: 어? 처음 보는 얼굴이네요! 이장님께 먼저 인사드리고 오세요. 광장 마을회관에 계실 거예요.
+
+[sohee_greet]
+speaker: sohee
+face: happy
+text: 어서 오세요~ 햇살상회입니다! …어라, 처음 보는 분이시네요?
+next: sohee_greet2
+
+[sohee_greet2]
+speaker: sohee
+face: normal
+text: 혹시 이번에 이사 오셨다는 분이세요? 저는 여기 잡화점을 하는 한소희예요.
+choice: friendly | 15 | 네! 앞으로 자주 올게요. 가게가 정말 예쁘네요! | sohee_r_friendly
+choice: polite | 8 | 안녕하세요, 앞으로 잘 부탁드립니다. | sohee_r_polite
+choice: cold | -8 | 아, 네. 필요한 거 있으면 올게요. | sohee_r_cold
+
+[sohee_r_friendly]
+speaker: sohee
+face: happy
+text: 정말요? 헤헤, 칭찬 들으니까 기분 좋다~ 이사 기념으로 사과 하나 드릴게요!
+memory: 가게를 예쁘다고 칭찬해 준 사람
+action: greet
+
+[sohee_r_polite]
+speaker: sohee
+face: normal
+text: 네, 저야말로요! 생필품은 대부분 저희 가게에 있으니까 편하게 들르세요.
+memory: 차분하고 예의 바른 사람
+action: greet
+
+[sohee_r_cold]
+speaker: sohee
+face: worried
+text: 아… 네에. 그, 그럼 언제든 들르세요.
+memory: 첫인사가 조금 쌀쌀맞았던 사람
+action: greet
+
+[sohee_again_friendly]
+speaker: sohee
+face: happy
+text: 또 오셨네요! 오늘 맛있는 딸기잼 들어왔는데, 구경하고 가실래요?
+
+[sohee_again_polite]
+speaker: sohee
+face: normal
+text: 안녕하세요! 마을 생활은 좀 적응되셨어요?
+
+[sohee_again_cold]
+speaker: sohee
+face: worried
+text: …아, 어서 오세요. 뭐 찾으시는 거라도 있으세요?
+
+# ---------------------------------------------------------------- 김덕배 (농부)
+[deokbae_early]
+speaker: deokbae
+face: normal
+text: 음? 누구여? 이장님한테 먼저 인사허고 와. 저기 광장 회관에 계실 거여.
+
+[deokbae_greet]
+speaker: deokbae
+face: normal
+text: 허, 이 시간에 밭까지 누가 오나 했더니… 자네가 새로 왔다는 그 서울 청년인가?
+next: deokbae_greet2
+
+[deokbae_greet2]
+speaker: deokbae
+face: normal
+text: 김덕배여. 평생 여기서 흙 만지고 살았지. 밭일은 좀 해봤는가?
+choice: friendly | 12 | 아직 서툴지만 꼭 배우고 싶어요! 가르쳐 주세요! | deokbae_r_friendly
+choice: polite | 10 | 처음이라 잘 모릅니다. 많이 배우겠습니다. | deokbae_r_polite
+choice: cold | -8 | 딱히 관심은 없어요. | deokbae_r_cold
+
+[deokbae_r_friendly]
+speaker: deokbae
+face: happy
+text: 허허! 요즘 젊은 사람이 그런 말을 다 하네. 좋아, 봄배추 심을 때 한번 불러주지!
+memory: 밭일을 배우고 싶다던 싹싹한 청년
+action: greet
+
+[deokbae_r_polite]
+speaker: deokbae
+face: happy
+text: 그려, 모르는 건 부끄러운 게 아녀. 천천히 배우면 되는 거지.
+memory: 모르는 걸 솔직하게 인정한 청년
+action: greet
+
+[deokbae_r_cold]
+speaker: deokbae
+face: worried
+text: …그려? 뭐, 시골 생활이 다 맞는 건 아니지. 알아서 혀.
+memory: 농사일엔 관심 없다던 청년
+action: greet
+
+[deokbae_again_friendly]
+speaker: deokbae
+face: happy
+text: 왔는가! 오늘 배추 모종 상태가 아주 좋구먼. 구경이나 하고 가.
+
+[deokbae_again_polite]
+speaker: deokbae
+face: normal
+text: 어, 자네 왔나. 밭 구경은 언제든 환영이여.
+
+[deokbae_again_cold]
+speaker: deokbae
+face: normal
+text: …바쁘니께 볼일 있으면 얼른 말혀.
+
+# ---------------------------------------------------------------- 정순자 할머니 (정자)
+[sunja_early]
+speaker: sunja
+face: happy
+text: 아이고, 누구 집 손주여? 이장한테 먼저 가 봐. 새로 온 사람은 이장이 챙겨야 혀~
+
+[sunja_greet]
+speaker: sunja
+face: happy
+text: 아이고, 곱기도 하지. 새로 이사 온 총각이구먼? 이리 와서 좀 앉아 봐.
+next: sunja_greet2
+
+[sunja_greet2]
+speaker: sunja
+face: normal
+text: 이 할미는 여기 정자에서 연못 보는 게 낙이여. 밥은 잘 챙겨 먹고 다니는감?
+choice: friendly | 15 | 할머니 덕분에 벌써 마음이 따뜻해졌어요! 자주 놀러 올게요. | sunja_r_friendly
+choice: polite | 10 | 네, 잘 챙겨 먹고 있어요. 걱정해 주셔서 감사합니다. | sunja_r_polite
+choice: cold | -10 | 괜찮아요. 신경 안 쓰셔도 돼요. | sunja_r_cold
+
+[sunja_r_friendly]
+speaker: sunja
+face: happy
+text: 아이고 이쁜 거! 할미가 다음에 식혜 만들어 놓을 테니 꼭 와야 혀~
+memory: 자주 놀러 오겠다던 다정한 총각
+action: greet
+
+[sunja_r_polite]
+speaker: sunja
+face: happy
+text: 그려그려, 말도 참 예쁘게 하네. 혼자 살면 끼니 거르기 쉬우니께 꼭 챙겨 먹어.
+memory: 말을 예쁘게 하는 착한 총각
+action: greet
+
+[sunja_r_cold]
+speaker: sunja
+face: worried
+text: 아이고… 그려, 요즘 젊은 사람들은 간섭받는 거 싫어한다더니. 할미가 주책이었구먼.
+memory: 걱정을 귀찮아하던 총각
+action: greet
+
+[sunja_again_friendly]
+speaker: sunja
+face: happy
+text: 왔구먼! 식혜는 아직 안 만들었는디, 담에 오면 꼭 줄게잉~
+
+[sunja_again_polite]
+speaker: sunja
+face: happy
+text: 밥은 먹었어? 연못에 오리가 새끼를 쳤더라고. 한번 봐 봐.
+
+[sunja_again_cold]
+speaker: sunja
+face: worried
+text: …그려, 바쁜 사람 붙잡으면 안 되지.
+
+# ---------------------------------------------------------------- 지나가는 주민들
+[kid_bark1]
+speaker: kid
+text: 형 새로 이사 왔지? 연못에 엄청 큰 잉어 있다! 진짜야!
+
+[kid_bark2]
+speaker: kid
+text: 소희 누나네 가게 사탕 진짜 맛있어. 형도 사 먹어 봐!
+
+[kid_bark3]
+speaker: kid
+text: 덕배 아저씨 밭에 있는 허수아비… 밤에 보면 진짜 무섭게 생겼어.
+
+[woman_bark1]
+speaker: woman
+text: 어머, 새로 오신 분이구나. 반가워요! 저는 광장 옆 파란 지붕 집에 살아요.
+
+[woman_bark2]
+speaker: woman
+text: 해 질 무렵에 연못가 가 보세요. 노을이 정말 예뻐요.
+
+[woman_bark3]
+speaker: woman
+text: 순자 할머니 식혜는 꼭 드셔 보셔야 해요. 마을 명물이거든요!
+
+[man_bark1]
+speaker: man
+text: 우편물은 내가 매일 오후에 돌려요. 새 주소로 등록해 둘게요!
+
+[man_bark2]
+speaker: man
+text: 이 동네는 길 잃을 일은 없어요. 길이 전부 광장으로 이어지거든요.
+
+[man_bark3]
+speaker: man
+text: 이장님이 새 사람 온다고 며칠 전부터 들떠 계셨다니까요.
