@@ -1002,65 +1002,350 @@ def heart(filled=True):
 
 
 # ---------------------------------------------------------------------------
-def all_props():
-    out = {}
-    out['house_red'] = house(4, 3, (240, 226, 196), (184, 82, 66), shutter=(84, 120, 104), seed=1, windows_l=[2.9], windows_r=[1.5])
-    out['house_blue'] = house(4, 3, (214, 200, 176), (70, 100, 146), siding='plaster', shutter=(170, 90, 70), seed=2, windows_l=[2.9], windows_r=[1.5])
-    out['house_green'] = house(3, 3, (236, 222, 200), (92, 132, 84), shutter=(160, 120, 70), seed=3, windows_l=[2.25], windows_r=[1.5], wh=100, rh=62)
-    out['house_orange'] = house(4, 3, (244, 236, 220), (206, 122, 72), siding='plaster', shutter=(90, 110, 150), seed=7, windows_l=[2.9], windows_r=[1.5])
-    out['village_hall'] = village_hall()
-    out['shop'] = shop()
-    out['barn'] = barn()
-    out['pavilion'] = pavilion()
-    out['well'] = well()
-    out['fence_x'] = fence('x')
-    out['fence_y'] = fence('y')
-    out['bench'] = bench()
-    out['crate'] = crate()
-    out['crate_stack'] = crate(stack=True)
-    out['crate_apple'] = crate(produce=(214, 60, 56), seed=1)
-    out['crate_cabbage'] = crate(produce=(150, 200, 110), seed=2)
-    out['barrel'] = barrel()
-    out['haystack'] = haystack()
-    out['scarecrow'] = scarecrow()
-    out['lamp'] = lamp()
-    out['sign_village'] = signpost('햇살마을')
-    out['sign_farm'] = signpost('논밭', arrow=True)
-    out['sign_pond'] = signpost('연못', arrow=True)
-    out['bus_sign'] = bus_sign()
-    out['tree_a'] = tree_round(1, 'green')
-    out['tree_b'] = tree_round(4, 'yellow')
-    out['tree_c'] = tree_round(9, 'green')
-    out['tree_blossom'] = tree_round(12, 'blossom')
-    out['tree_pine'] = tree_pine(2)
-    out['tree_pine2'] = tree_pine(5)
-    out['bush'] = bush(3)
-    out['bush_flower'] = bush(4, (246, 120, 150))
-    out['bush_flower2'] = bush(6, (250, 250, 240))
-    out['flowers_a'] = flowers([(250, 250, 244), (252, 214, 90)], 5)
-    out['flowers_b'] = flowers([(246, 140, 170), (200, 150, 230)], 6)
-    out['flowers_c'] = flowers([(252, 214, 90), (246, 150, 70)], 7)
-    out['grass_tuft'] = grass_tuft(6)
-    out['grass_tuft2'] = grass_tuft(11)
-    out['reeds'] = reeds(7)
-    out['rock_a'] = rock(8, 1.0)
-    out['rock_b'] = rock(13, 0.7)
-    out['cabbage'] = cabbage(9)
-    out['lily'] = lily_pad(10)
-    out['lily_flower'] = lily_pad(11, True)
-    out['marker_quest'] = marker('!')
-    out['marker_return'] = marker('?', (140, 220, 255), (60, 140, 220))
-    out['shadow'] = shadow_blob()
-    out['heart'] = heart(True)
-    out['heart_empty'] = heart(False)
-    return out
+# hunting field (level 1) props
+# ---------------------------------------------------------------------------
+def bridge(axis):
+    I = Iso(1.0, 1.0, 16, pad=6, extra=4)
+    a = I.a
+    wood = (176, 128, 84)
+    z = 5
+    under = I.poly([(0, 0, -3), (1, 0, -3), (1, 1, -3), (0, 1, -3)])
+    a.paint(a.blur(a.shift(under, 3, 5), 2), SHADOW, 0.35)
+    lf = I.poly([(0, 1, 0), (1, 1, 0), (1, 1, z), (0, 1, z)])
+    rf = I.poly([(1, 0, 0), (1, 1, 0), (1, 1, z), (1, 0, z)])
+    a.part(rf, darker(wood, 0.38), line=ln(wood), lw=0.6)
+    a.part(lf, darker(wood, 0.2), line=ln(wood), lw=0.6)
+    rng = np.random.default_rng(3 if axis == 'x' else 4)
+    n = 5
+    for k in range(n):
+        t0, t1 = k / n + 0.012, (k + 1) / n - 0.012
+        if axis == 'x':
+            q = [(t0, 0, z), (t1, 0, z), (t1, 1, z), (t0, 1, z)]
+        else:
+            q = [(0, t0, z), (1, t0, z), (1, t1, z), (0, t1, z)]
+        col = mix(darker(wood, 0.08), lighter(wood, 0.12), rng.uniform())
+        pm = I.poly(q)
+        a.part(pm, col, hi=lighter(col, 0.2), hi_off=0.6, line=darker(col, 0.4), lw=0.55)
+        for e in (0.12, 0.88):
+            c = (t0 + t1) / 2
+            nx, ny = (c, e) if axis == 'x' else (e, c)
+            x, y = I.p(nx, ny, z)
+            a.paint(a.ellipse(x, y, 0.9, 0.6), (70, 60, 60), 0.8)
+    return I.finish((0.5, 0.5, 0), (1, 1), outline=0)
+
+
+def tent():
+    fw, fd, h = 2.4, 2.0, 74
+    I = Iso(fw, fd, h + 40)
+    a = I.a
+    building_shadow(I, fw, fd, 1.0)
+    canvas = (234, 216, 176)
+    stripe = (196, 96, 70)
+    gable = I.poly([(fw, 0, 0), (fw, fd, 0), (fw, fd / 2, h)])
+    a.part(gable, darker(canvas, 0.22), line=ln(canvas), lw=0.8)
+    door = I.poly([(fw, fd / 2 - 0.42, 0), (fw, fd / 2 + 0.42, 0), (fw, fd / 2, h * 0.7)])
+    a.paint(door, (58, 44, 44))
+    flap = I.poly([(fw, fd / 2 + 0.05, 0), (fw, fd / 2 + 0.42, 0), (fw + 0.25, fd / 2 + 0.6, 6), (fw, fd / 2 + 0.02, h * 0.66)])
+    a.part(flap, darker(canvas, 0.1), line=ln(canvas), lw=0.7)
+    front = I.poly([(0, fd / 2, h), (fw, fd / 2, h), (fw, fd, 0), (0, fd, 0)])
+    y0, y1 = I.ys([(0, fd / 2, h), (fw, fd, 0)])
+    a.paint_grad(front, lighter(canvas, 0.12), darker(canvas, 0.1), a.vgrad(y0, y1))
+    band = I.poly([(0, fd * 0.86, h * 0.28), (fw, fd * 0.86, h * 0.28), (fw, fd * 0.93, h * 0.14), (0, fd * 0.93, h * 0.14)])
+    a.paint(a.inter(band, front), stripe)
+    segs = [[(x, fd / 2, h), (x, fd, 0)] for x in np.linspace(0.3, fw - 0.3, 5)]
+    a.paint(a.inter(I.lines(segs, 0.8), front), darker(canvas, 0.25), 0.5)
+    a.paint(a.sub(front, a.erode(front, 0.9)), ln(canvas))
+    I.stroke([(-0.08, fd / 2, h), (fw + 0.08, fd / 2, h)], 3.0, (120, 84, 60))
+    for (x0, y0_) in ((-0.1, fd / 2), (fw + 0.1, fd / 2)):
+        I.stroke([(x0, y0_, h + 6), (x0, y0_, h - 2)], 2.4, (120, 84, 60))
+    for (px, py, gx, gy) in ((fw + 0.08, fd / 2, fw + 0.7, fd / 2 + 0.2), (fw, fd, fw + 0.4, fd + 0.4)):
+        I.stroke([(px, py, h if py == fd / 2 else 0), (gx, gy, 0)], 0.8, (90, 80, 70), 0.8)
+        x, y = I.p(gx, gy, 0)
+        a.paint(a.rrect(x - 1.2, y - 4, x + 1.2, y + 1, 0.5), (110, 80, 60))
+    return I.finish((fw / 2, fd / 2, 0), (fw, fd))
+
+
+def campfire():
+    a = Art(78, 52)
+    cx, cy = 39, 30
+    a.paint(a.blur(a.ellipse(cx, cy + 2, 30, 13), 3), (60, 40, 30), 0.35)
+    a.paint(a.ellipse(cx, cy, 17, 8), (70, 60, 58))
+    a.paint(a.blur(a.ellipse(cx, cy - 1, 12, 5), 1.5), (240, 140, 60), 0.6)
+    for (ang, L) in ((0.35, 17), (2.6, 16), (4.4, 15)):
+        dx, dy = np.cos(ang), np.sin(ang) * 0.5
+        lg = a.line([(cx - dx * L * 0.1, cy - dy * L * 0.1 - 2), (cx + dx * L, cy + dy * L + 1)], 5.5)
+        a.part(lg, (126, 86, 58), shade=(90, 60, 44), shade_off=1.4, line=(60, 40, 30), lw=0.7)
+        ex, ey = cx + dx * L, cy + dy * L + 1
+        a.part(a.ellipse(ex, ey, 2.8, 2.8), (196, 150, 104), line=(60, 40, 30), lw=0.6)
+    rng = np.random.default_rng(12)
+    for k in range(11):
+        ang = k / 11 * 2 * np.pi
+        x, y = cx + np.cos(ang) * 22, cy + np.sin(ang) * 10
+        r = rng.uniform(3.4, 4.6)
+        st = mix((130, 126, 128), (176, 172, 170), rng.uniform())
+        a.part(a.ellipse(x, y, r, r * 0.8), st, shade=sh(st, 0.3), shade_off=1.2, hi=lighter(st, 0.3), hi_off=0.8, line=ln(st), lw=0.7)
+    a.outline(0.8, OUTL)
+    return a.image(), (cx, cy + 2), (0.6, 0.6)
+
+
+def stump(seed=21):
+    a = Art(56, 50)
+    cx, by = 28, 42
+    bark = (116, 80, 58)
+    a.paint(a.blur(a.ellipse(cx + 5, by + 1, 20, 6), 1.5), SHADOW, 0.3)
+    for (dx, ang) in ((-15, 0.4), (15, -0.4), (-5, 0.1)):
+        root = a.line([(cx + dx * 0.4, by - 6), (cx + dx, by + 1)], 5)
+        a.part(root, bark, shade=sh(bark), shade_off=1, line=ln(bark), lw=0.6)
+    body = a.union(a.rect(cx - 13, by - 22, cx + 13, by - 2), a.ellipse(cx, by - 2, 13, 5))
+    a.paint_grad(body, lighter(bark, 0.15), darker(bark, 0.3), a.hgrad(cx - 13, cx + 13))
+    for x in (-8, -3, 3, 8):
+        a.stroke([(cx + x, by - 20), (cx + x * 1.05, by - 3)], 0.8, darker(bark, 0.35), 0.6, clip=body)
+    a.paint(a.sub(body, a.erode(body, 0.8)), ln(bark))
+    top = a.ellipse(cx, by - 22, 13, 5.5)
+    a.part(top, (214, 176, 126), line=ln(bark), lw=0.8)
+    for r in (9, 5.5, 2.5):
+        a.paint(a.sub(a.ellipse(cx, by - 22, r, r * 0.42), a.ellipse(cx, by - 22, r - 0.7, r * 0.42 - 0.5)), (170, 130, 90), 0.8)
+    a.paint(a.inter(a.ellipse(cx - 8, by - 12, 5, 3), body), (110, 150, 80), 0.6)
+    a.outline(0.9, OUTL)
+    return a.image(), (cx, by - 1), (0.5, 0.5)
+
+
+def fallen_log():
+    a = Art(92, 58)
+    bark = (120, 84, 60)
+    p0, p1 = (18, 22), (70, 44)
+    a.paint(a.blur(a.line([(p0[0] + 4, p0[1] + 8), (p1[0] + 4, p1[1] + 6)], 16), 2), SHADOW, 0.3)
+    body = a.line([p0, p1], 17, round_caps=False)
+    a.paint(body, bark)
+    a.paint(a.inter(a.shift(body, -3, -5), body), lighter(bark, 0.15), 0.7)
+    a.paint(a.sub(body, a.shift(body, 2, -4)), darker(bark, 0.3), 0.7)
+    for t in np.linspace(0.1, 0.9, 7):
+        x, y = p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t
+        a.stroke([(x - 3, y - 6), (x + 3, y + 6)], 0.8, darker(bark, 0.35), 0.5, clip=body)
+    a.paint(a.inter(a.ellipse(34, 26, 10, 5), body), (110, 150, 80), 0.6)
+    a.paint(a.sub(body, a.erode(body, 0.8)), ln(bark))
+    end = a.ellipse(p1[0], p1[1], 6.2, 8.6)
+    a.part(end, (212, 172, 122), line=ln(bark), lw=0.8)
+    for r in (4.2, 2.2):
+        a.paint(a.sub(a.ellipse(p1[0], p1[1], r * 0.72, r), a.ellipse(p1[0], p1[1], r * 0.72 - 0.6, r - 0.6)), (160, 120, 84), 0.8)
+    a.outline(0.9, OUTL)
+    return a.image(), (44, 36), (1.0, 0.5)
+
+
+def mushroom_patch(seed=22):
+    a = Art(48, 40)
+    rng = np.random.default_rng(seed)
+    items = sorted([(rng.uniform(10, 38), rng.uniform(22, 34), rng.uniform(0.7, 1.15)) for _ in range(4)], key=lambda q: q[1])
+    for (x, y, s) in items:
+        red = rng.uniform() < 0.5
+        capc = (206, 76, 64) if red else (176, 124, 82)
+        stem = a.rrect(x - 2.2 * s, y - 9 * s, x + 2.2 * s, y, 1.5 * s)
+        a.part(stem, (244, 232, 210), shade=(210, 190, 160), shade_off=1, line=(130, 100, 80), lw=0.5)
+        cap = a.poly(path((x - 7 * s, y - 8 * s), ((x - 7 * s, y - 15 * s), (x + 7 * s, y - 15 * s), (x + 7 * s, y - 8 * s)), (x - 7 * s, y - 8 * s)))
+        a.part(cap, capc, shade=sh(capc, 0.3), shade_off=1.4, hi=lighter(capc, 0.3), hi_off=0.8, line=ln(capc), lw=0.6)
+        if red:
+            for dx in (-3, 2):
+                a.paint(a.ellipse(x + dx * s, y - 11.5 * s, 1.1 * s, 0.9 * s), (254, 246, 236))
+    a.outline(0.7, OUTL)
+    return a.image(), (24, 32), (0, 0)
+
+
+def tall_grass(seed=23):
+    a = Art(46, 60)
+    rng = np.random.default_rng(seed)
+    for k in range(13):
+        x = 8 + k * 2.4 + rng.uniform(-1.5, 1.5)
+        hgt = rng.uniform(26, 50)
+        lean = rng.uniform(-8, 8)
+        col = mix((54, 112, 58), (150, 196, 96), rng.uniform())
+        blade = a.poly(path((x - 2, 56), ((x - 1, 56 - hgt * 0.5), (x + lean * 0.6, 56 - hgt * 0.8), (x + lean, 56 - hgt)),
+                            ((x + lean * 0.5, 56 - hgt * 0.7), (x + 1.4, 56 - hgt * 0.4), (x + 2, 56))))
+        a.part(blade, col, hi=lighter(col, 0.3), hi_off=0.6, line=darker(col, 0.45), lw=0.45)
+    a.outline(0.6, (40, 60, 40))
+    return a.image(), (23, 55), (0, 0)
+
+
+def fern(seed=24):
+    a = Art(64, 46)
+    rng = np.random.default_rng(seed)
+    cx, by = 32, 40
+    for ang in np.linspace(-2.7, -0.45, 6):
+        L = rng.uniform(20, 27)
+        ex, ey = cx + np.cos(ang) * L * 1.1, by + np.sin(ang) * L * 0.75
+        col = mix((52, 118, 70), (110, 170, 90), rng.uniform())
+        a.stroke(path((cx, by), ((cx + (ex - cx) * 0.4, by - 10), (ex - (ex - cx) * 0.2, ey - 4), (ex, ey))), 1.2, darker(col, 0.3))
+        for t in np.linspace(0.15, 0.95, 8):
+            px_ = cx + (ex - cx) * t
+            py_ = by + (ey - by) * t - np.sin(t * np.pi) * 6
+            r = 3.6 * (1 - t * 0.6)
+            a.part(a.ellipse(px_, py_, r, r * 0.55), col, line=darker(col, 0.4), lw=0.4)
+    a.outline(0.6, (40, 60, 40))
+    return a.image(), (cx, by - 2), (0, 0)
+
+
+def chest(opened=False):
+    I = Iso(0.9, 0.62, 60, pad=8, extra=6)
+    a = I.a
+    fw, fd = 0.9, 0.62
+    wood = (166, 104, 58)
+    gold = (236, 190, 80)
+    sx, sy = I.p(fw / 2, fd / 2, 0)
+    a.paint(a.blur(a.ellipse(sx + 8, sy + 3, 34, 12), 2), SHADOW, 0.35)
+    hb = 20
+    lf = I.poly([(0, fd, 0), (fw, fd, 0), (fw, fd, hb), (0, fd, hb)])
+    rf = I.poly([(fw, 0, 0), (fw, fd, 0), (fw, fd, hb), (fw, 0, hb)])
+    a.part(rf, darker(wood, 0.3), line=ln(wood), lw=0.8)
+    a.part(lf, wood, hi=lighter(wood, 0.2), hi_off=0.8, line=ln(wood), lw=0.8)
+    for z in (7, 14):
+        I.stroke([(0, fd, z), (fw, fd, z)], 0.7, darker(wood, 0.35), 0.6)
+    for u in (0.1, fw - 0.1):
+        I.stroke([(u, fd, 0), (u, fd, hb)], 3.2, gold)
+    I.stroke([(fw, 0.08, 0), (fw, 0.08, hb)], 3.0, darker(gold, 0.25))
+    if not opened:
+        lt = 12
+        top = I.poly([(0, 0, hb + lt), (fw, 0, hb + lt), (fw, fd, hb + lt), (0, fd, hb + lt)])
+        llf = I.poly([(0, fd, hb), (fw, fd, hb), (fw, fd, hb + lt), (0, fd, hb + lt)])
+        lrf = I.poly([(fw, 0, hb), (fw, fd, hb), (fw, fd, hb + lt), (fw, 0, hb + lt)])
+        a.part(lrf, darker(wood, 0.25), line=ln(wood), lw=0.8)
+        a.part(llf, lighter(wood, 0.05), hi=lighter(wood, 0.25), hi_off=0.8, line=ln(wood), lw=0.8)
+        a.part(top, lighter(wood, 0.18), line=ln(wood), lw=0.8)
+        for u in (0.1, fw - 0.1):
+            I.stroke([(u, fd, hb), (u, fd, hb + lt), (u, 0, hb + lt)], 3.2, gold)
+        lx, ly = I.p(fw / 2, fd, hb + 1)
+        lock = a.rrect(lx - 4, ly - 6, lx + 4, ly + 4, 1.5)
+        a.part(lock, gold, shade=darker(gold, 0.3), shade_off=1, hi=(255, 240, 180), hi_off=0.6, line=ln(gold), lw=0.7)
+        a.paint(a.ellipse(lx, ly - 1, 1.1, 1.4), (70, 50, 30))
+    else:
+        inside = I.poly([(0.05, 0.05, hb - 1), (fw - 0.05, 0.05, hb - 1), (fw - 0.05, fd - 0.05, hb - 1), (0.05, fd - 0.05, hb - 1)])
+        a.paint(inside, (60, 40, 30))
+        glow = a.blur(inside, 3)
+        a.paint(a.inter(glow, inside), (255, 214, 110), 0.55)
+        lid = I.poly([(0, 0, hb), (fw, 0, hb), (fw, -0.1, hb + 26), (0, -0.1, hb + 26)])
+        a.part(lid, darker(wood, 0.12), line=ln(wood), lw=0.8)
+        a.paint(a.inter(I.poly([(0.08, 0, hb + 2), (fw - 0.08, 0, hb + 2), (fw - 0.08, -0.08, hb + 22), (0.08, -0.08, hb + 22)]), lid), (90, 56, 36), 0.8)
+        for u in (0.1, fw - 0.1):
+            I.stroke([(u, 0, hb), (u, -0.1, hb + 26)], 3.0, gold)
+    return I.finish((fw / 2, fd / 2, 0), (fw, fd), outline=1.0)
+
+
+def gate(text):
+    a = Art(170, 170)
+    wood = (150, 106, 70)
+    dark = darker(wood, 0.3)
+    by = 160
+    for x in (28, 142):
+        a.paint(a.blur(a.ellipse(x + 10, by + 2, 16, 5), 1.5), SHADOW, 0.3)
+    for x in (28, 142):
+        post = a.rrect(x - 6, 30, x + 6, by, 3)
+        a.paint_grad(post, lighter(wood, 0.15), darker(wood, 0.3), a.hgrad(x - 6, x + 6))
+        for yy in range(40, by, 14):
+            a.stroke([(x - 5, yy), (x + 5, yy + 3)], 0.7, darker(wood, 0.35), 0.5, clip=post)
+        a.paint(a.sub(post, a.erode(post, 0.9)), ln(wood))
+        a.part(a.ellipse(x, 30, 6, 2.6), (206, 164, 116), line=ln(wood), lw=0.7)
+    beam = a.poly(path((8, 34), ((60, 26), (110, 26), (162, 34)), (162, 46), ((110, 38), (60, 38), (8, 46))))
+    a.part(beam, wood, shade=dark, shade_off=3, hi=lighter(wood, 0.25), hi_off=1.2, line=ln(wood), lw=0.9)
+    beam2 = a.rrect(22, 58, 148, 66, 2)
+    a.part(beam2, darker(wood, 0.08), shade=dark, shade_off=2, line=ln(wood), lw=0.8)
+    for x in (58, 112):
+        a.stroke([(x, 64), (x, 74)], 1.2, (90, 76, 60))
+    board = a.rrect(40, 72, 130, 102, 4)
+    a.part(board, (224, 190, 136), shade=(190, 150, 100), shade_off=2, hi=(246, 222, 180), hi_off=1, line=(96, 64, 40), lw=1.0)
+    img = Image.new('RGBA', (a.W, a.H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    size = 17
+    font = ImageFont.truetype(FONT_B, int(size * a.ss))
+    bb = d.textbbox((0, 0), text, font=font)
+    while bb[2] - bb[0] > 80 * a.ss and size > 9:
+        size -= 1
+        font = ImageFont.truetype(FONT_B, int(size * a.ss))
+        bb = d.textbbox((0, 0), text, font=font)
+    d.text((85 * a.ss - (bb[2] - bb[0]) / 2 - bb[0], 87 * a.ss - (bb[3] - bb[1]) / 2 - bb[1]), text, font=font, fill=(84, 50, 30, 255))
+    a.composite_layer(img)
+    for x, y in ((28, 40), (142, 40), (28, 62), (142, 62)):
+        a.stroke([(x - 7, y - 3), (x + 7, y + 3)], 1.4, (200, 180, 140), 0.9)
+    a.outline(1.0, OUTL)
+    return a.image(), (85, by - 1), (0, 0)
+
+
+# ---------------------------------------------------------------------------
+PROP_TASKS = [
+    ('house_red', 'house', (4, 3, (240, 226, 196), (184, 82, 66)), dict(shutter=(84, 120, 104), seed=1, windows_l=[2.9], windows_r=[1.5])),
+    ('house_blue', 'house', (4, 3, (214, 200, 176), (70, 100, 146)), dict(siding='plaster', shutter=(170, 90, 70), seed=2, windows_l=[2.9], windows_r=[1.5])),
+    ('house_green', 'house', (3, 3, (236, 222, 200), (92, 132, 84)), dict(shutter=(160, 120, 70), seed=3, windows_l=[2.25], windows_r=[1.5], wh=100, rh=62)),
+    ('house_orange', 'house', (4, 3, (244, 236, 220), (206, 122, 72)), dict(siding='plaster', shutter=(90, 110, 150), seed=7, windows_l=[2.9], windows_r=[1.5])),
+    ('village_hall', 'village_hall', ()),
+    ('shop', 'shop', ()),
+    ('barn', 'barn', ()),
+    ('pavilion', 'pavilion', ()),
+    ('well', 'well', ()),
+    ('fence_x', 'fence', ('x',)),
+    ('fence_y', 'fence', ('y',)),
+    ('bench', 'bench', ()),
+    ('crate', 'crate', ()),
+    ('crate_stack', 'crate', (), dict(stack=True)),
+    ('crate_apple', 'crate', (), dict(produce=(214, 60, 56), seed=1)),
+    ('crate_cabbage', 'crate', (), dict(produce=(150, 200, 110), seed=2)),
+    ('barrel', 'barrel', ()),
+    ('haystack', 'haystack', ()),
+    ('scarecrow', 'scarecrow', ()),
+    ('lamp', 'lamp', ()),
+    ('sign_village', 'signpost', ('햇살마을',)),
+    ('sign_farm', 'signpost', ('논밭', True)),
+    ('sign_pond', 'signpost', ('연못', True)),
+    ('sign_field', 'signpost', ('사냥터', True)),
+    ('bus_sign', 'bus_sign', ()),
+    ('tree_a', 'tree_round', (1, 'green')),
+    ('tree_b', 'tree_round', (4, 'yellow')),
+    ('tree_c', 'tree_round', (9, 'green')),
+    ('tree_blossom', 'tree_round', (12, 'blossom')),
+    ('tree_pine', 'tree_pine', (2,)),
+    ('tree_pine2', 'tree_pine', (5,)),
+    ('bush', 'bush', (3,)),
+    ('bush_flower', 'bush', (4, (246, 120, 150))),
+    ('bush_flower2', 'bush', (6, (250, 250, 240))),
+    ('flowers_a', 'flowers', ([(250, 250, 244), (252, 214, 90)], 5)),
+    ('flowers_b', 'flowers', ([(246, 140, 170), (200, 150, 230)], 6)),
+    ('flowers_c', 'flowers', ([(252, 214, 90), (246, 150, 70)], 7)),
+    ('grass_tuft', 'grass_tuft', (6,)),
+    ('grass_tuft2', 'grass_tuft', (11,)),
+    ('reeds', 'reeds', (7,)),
+    ('rock_a', 'rock', (8, 1.0)),
+    ('rock_b', 'rock', (13, 0.7)),
+    ('cabbage', 'cabbage', (9,)),
+    ('lily', 'lily_pad', (10,)),
+    ('lily_flower', 'lily_pad', (11, True)),
+    ('marker_quest', 'marker', ('!',)),
+    ('marker_return', 'marker', ('?', (140, 220, 255), (60, 140, 220))),
+    ('shadow', 'shadow_blob', ()),
+    ('heart', 'heart', (True,)),
+    ('heart_empty', 'heart', (False,)),
+    ('bridge_x', 'bridge', ('x',)),
+    ('bridge_y', 'bridge', ('y',)),
+    ('tent', 'tent', ()),
+    ('campfire', 'campfire', ()),
+    ('stump', 'stump', ()),
+    ('log', 'fallen_log', ()),
+    ('mushroom_patch', 'mushroom_patch', (22,)),
+    ('mushroom_patch2', 'mushroom_patch', (31,)),
+    ('tall_grass', 'tall_grass', (23,)),
+    ('tall_grass2', 'tall_grass', (37,)),
+    ('fern', 'fern', (24,)),
+    ('chest_closed', 'chest', (False,)),
+    ('chest_open', 'chest', (True,)),
+    ('gate_mountain', 'gate', ('뒷산',)),
+    ('gate_village', 'gate', ('햇살마을',)),
+]
+
+
+def run_task(fn, args=(), kwargs=None):
+    return globals()[fn](*args, **(kwargs or {}))
 
 
 if __name__ == '__main__':
     import sys
     from art import checker_bg
     names = sys.argv[1:]
-    items = all_props() if not names else {n: globals()[n]() for n in names}
+    items = {t[0]: run_task(t[1], t[2], t[3] if len(t) > 3 else None) for t in PROP_TASKS if not names or t[0] in names}
     x = y = rowh = 0
     W = 1400
     placed = []

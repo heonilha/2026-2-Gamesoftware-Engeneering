@@ -422,6 +422,13 @@ PORTRAIT_CAST = {
 EXPRESSIONS = ('normal', 'happy', 'worried')
 
 
+def portrait_sprite(name, expr):
+    return draw_portrait(PORTRAIT_CAST[name], expr), (PW / 2, PH), (0, 0)
+
+
+TASKS = [(f'{n}_{e}', 'portrait_sprite', (n, e)) for n in PORTRAIT_CAST for e in EXPRESSIONS]
+
+
 if __name__ == '__main__':
     import sys
     from art import checker_bg

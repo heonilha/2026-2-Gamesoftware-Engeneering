@@ -504,6 +504,9 @@ def draw_front(d, p, view):
     if view == 'up' and d['hair_style'] == 'long':
         pass
     sw = p['swing'] if view == 'down' else -p['swing']
+    atk = p.get('attack')
+    if atk and atk['layer'] == 'under':
+        attack_arm(a, d, b, (60.4, 77.5), atk)
     if d.get('bottom_style') == 'skirt':
         legs_front(a, d, p)
         skirt_front(a, d, b)
@@ -513,9 +516,12 @@ def draw_front(d, p, view):
     sleeve = d.get('sleeve', d['top'] if d.get('top_style') not in ('overalls', 'vest', 'apron') else d['inner'])
     sleeve_len = d.get('sleeve_len', 1.0)
     arm_front(a, d, b, 35.6, 32.6 + sw * 0.8, 93.5 - 2.2 * max(sw, 0) + 0.8 * max(-sw, 0), sleeve, sleeve_len)
-    arm_front(a, d, b, 60.4, 63.4 - sw * 0.8, 93.5 - 2.2 * max(-sw, 0) + 0.8 * max(sw, 0), sleeve, sleeve_len)
+    if not atk:
+        arm_front(a, d, b, 60.4, 63.4 - sw * 0.8, 93.5 - 2.2 * max(-sw, 0) + 0.8 * max(sw, 0), sleeve, sleeve_len)
     if view == 'up' and 'backpack' in d.get('extras', []):
         backpack_back(a, d, b)
+    if atk and atk['layer'] == 'back':
+        attack_arm(a, d, b, (60.4, 77.5), atk)
     neck = a.rrect(43.5, 63 + b, 52.5, 74 + b, 3)
     a.part(neck, sh(skin), line=ln(skin), lw=0.6)
     head = a.poly(head_path(b))
@@ -537,11 +543,14 @@ def draw_front(d, p, view):
         draw_hair(a, d, hb, b, back=True)
         if d['hair_style'] == 'long':
             arm_front(a, d, b, 35.6, 32.6 + sw * 0.8, 93.5 - 2.2 * max(sw, 0) + 0.8 * max(-sw, 0), sleeve, sleeve_len)
-            arm_front(a, d, b, 60.4, 63.4 - sw * 0.8, 93.5 - 2.2 * max(-sw, 0) + 0.8 * max(sw, 0), sleeve, sleeve_len)
+            if not atk:
+                arm_front(a, d, b, 60.4, 63.4 - sw * 0.8, 93.5 - 2.2 * max(-sw, 0) + 0.8 * max(sw, 0), sleeve, sleeve_len)
     if view == 'down' and 'backpack' in d.get('extras', []):
         for x0, x1 in ((38.5, 40.5), (57.5, 55.5)):
             a.stroke([(x0, 74 + b), (x1, 90 + b)], 2.4, d.get('pack', (184, 96, 72)))
     hat(a, d, b, view)
+    if atk and atk['layer'] == 'front':
+        attack_arm(a, d, b, (60.4, 77.5), atk)
     a.outline(1.05, OUTLINE)
     return a.image()
 
@@ -664,6 +673,9 @@ def draw_side(d, p):
         a.part(pm, c, shade=sh(c), shade_off=1.8, hi=hi(c), line=ln(c), lw=0.8)
         a.stroke([(50, 73 + b), (52, 92 + b)], 2.4, c)
 
+    atk = p.get('attack')
+    if atk and atk['layer'] in ('under', 'back'):
+        attack_arm(a, d, b, (48, 77.5), atk)
     neck = a.rrect(44, 63 + b, 52, 74 + b, 3)
     a.part(neck, sh(skin), line=ln(skin), lw=0.6)
     head = a.poly(head_path(b))
@@ -674,6 +686,12 @@ def draw_side(d, p):
     a.paint(hair_shadow, darker(skin, 0.28), 0.75)
     draw_hair(a, d, hm, b, cx=50)
     hat(a, d, b, 'side')
+
+    if atk:
+        if atk['layer'] == 'front':
+            attack_arm(a, d, b, (48, 77.5), atk)
+        a.outline(1.05, OUTLINE)
+        return a.image()
 
     # near arm (in front)
     hand = (48 - 7 * arm_sw, 92 + b)
@@ -687,6 +705,62 @@ def draw_side(d, p):
     a.part(a.ellipse(hand[0], hand[1] + 1.5, 4.0, 4.2), skin, shade=sh(skin), shade_off=1.0, line=ln(skin), lw=0.7)
     a.outline(1.05, OUTLINE)
     return a.image()
+
+
+def sword(a, hx, hy, ang):
+    rad = np.radians(ang)
+    dx, dy = np.cos(rad), np.sin(rad)
+    px, py = -dy, dx
+    L, w = 31.0, 2.7
+    b0 = (hx + dx * 4, hy + dy * 4)
+    t0 = (hx + dx * (4 + L), hy + dy * (4 + L))
+    sh0 = (t0[0] - dx * 6, t0[1] - dy * 6)
+    blade = a.poly([(b0[0] + px * w, b0[1] + py * w), (sh0[0] + px * w, sh0[1] + py * w), t0,
+                    (sh0[0] - px * w, sh0[1] - py * w), (b0[0] - px * w, b0[1] - py * w)])
+    a.paint(blade, (196, 206, 222))
+    half = a.poly([(b0[0], b0[1]), (sh0[0], sh0[1]), t0, (sh0[0] + px * w, sh0[1] + py * w), (b0[0] + px * w, b0[1] + py * w)])
+    a.paint(half, (246, 250, 255), 0.9)
+    a.stroke([(b0[0] + dx * 2, b0[1] + dy * 2), (sh0[0] - dx * 4, sh0[1] - dy * 4)], 0.7, (140, 152, 176), 0.8)
+    a.paint(a.sub(blade, a.erode(blade, 0.8)), (60, 66, 88))
+    g0 = (hx + dx * 3.2, hy + dy * 3.2)
+    guard = a.line([(g0[0] - px * 6, g0[1] - py * 6), (g0[0] + px * 6, g0[1] + py * 6)], 2.8)
+    a.part(guard, (226, 186, 92), line=(110, 80, 40), lw=0.6)
+    grip = a.line([(hx - dx * 1, hy - dy * 1), (hx - dx * 6, hy - dy * 6)], 3.0)
+    a.part(grip, (116, 74, 50), line=(60, 40, 30), lw=0.6)
+    a.part(a.ellipse(hx - dx * 7.4, hy - dy * 7.4, 2.4, 2.4), (226, 186, 92), line=(110, 80, 40), lw=0.6)
+
+
+def attack_arm(a, d, b, shoulder, atk):
+    skin = d['skin']
+    sleeve = d.get('sleeve', d['top'] if d.get('top_style') not in ('overalls', 'vest', 'apron') else d['inner'])
+    hx, hy = atk['hand'][0], atk['hand'][1] + b
+    arm = a.line([(shoulder[0], shoulder[1] + b), (hx, hy)], 8.4)
+    a.part(arm, sleeve, shade=sh(sleeve), shade_off=1.6, hi=hi(sleeve), hi_off=0.9, line=ln(sleeve), lw=0.8)
+    sword(a, hx, hy, atk['ang'])
+    a.part(a.ellipse(hx, hy, 4.1, 4.3), skin, shade=sh(skin), shade_off=1.0, line=ln(skin), lw=0.7)
+
+
+ATTACK_POSES = {
+    'down': [dict(hand=(69, 69), ang=-64, layer='back'), dict(hand=(52, 91), ang=148, layer='front'),
+             dict(hand=(38, 96), ang=168, layer='front')],
+    'up': [dict(hand=(69, 67), ang=-78, layer='back'), dict(hand=(58, 70), ang=-104, layer='back'),
+           dict(hand=(40, 84), ang=-158, layer='under')],
+    'side': [dict(hand=(59, 73), ang=-48, layer='front'), dict(hand=(28, 84), ang=196, layer='front'),
+             dict(hand=(31, 95), ang=150, layer='front')],
+}
+
+
+def attack_sprite(view, i):
+    d = CAST['player']
+    p = dict(POSES[0])
+    p['attack'] = ATTACK_POSES[view][i]
+    p['bob'] = (0.0, 0.8, 0.5)[i]
+    img = draw_side(d, p) if view == 'side' else draw_front(d, p, view)
+    return img, (FW / 2, 116), (0, 0)
+
+
+def frame_sprite(name, view, i):
+    return draw_frame(CAST[name], view, POSES[i]), (FW / 2, 116), (0, 0)
 
 
 def draw_frame(d, view, pose):
@@ -743,6 +817,15 @@ CAST = {
                 top=(112, 146, 112), top_style='tee', bottom=(70, 70, 80), shoes=(80, 66, 60),
                 extras=['glasses', 'strap'], sleeve_len=0.62),
 }
+
+
+TASKS = []
+for _v in ('down', 'up', 'side'):
+    for _i in range(5):
+        for _n in ('player', 'elder', 'sohee', 'deokbae', 'sunja', 'kid', 'woman', 'man'):
+            TASKS.append((f'{_n}_{_v}_{_i}', 'frame_sprite', (_n, _v, _i)))
+    for _i in range(3):
+        TASKS.append((f'player_attack_{_v}_{_i}', 'attack_sprite', (_v, _i)))
 
 
 if __name__ == '__main__':

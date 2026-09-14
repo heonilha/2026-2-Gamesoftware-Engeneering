@@ -174,13 +174,54 @@ def noise_tex():
     return to_img(arr)
 
 
-def all_ground():
-    return {'tex_grass': grass(), 'tex_dirt': dirt(), 'tex_stone': cobble(), 'tex_farm': farm(),
-            'tex_sand': sand(), 'tex_noise': noise_tex()}
+def forest():
+    """Shaded forest floor: dark moss with fallen leaves and twigs."""
+    t = fbm(70, 5, 4)
+    base = colorize(np.clip((t - 0.25) * 1.8, 0, 1), (46, 84, 52), (84, 116, 62))
+    img = to_img(base).convert('RGBA')
+    layer = Image.new('RGBA', (N, N), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    rng = np.random.default_rng(71)
+    for _ in range(1400):
+        x, y = rng.uniform(0, N), rng.uniform(0, N)
+        L = rng.uniform(2, 5)
+        col = mix((36, 70, 44), (98, 140, 74), rng.uniform())
+        wrap_draw(d, lambda dd, ox, oy, x=x, y=y, L=L, col=col: dd.line([(x + ox, y + oy), (x + ox + rng.uniform(-1, 1), y + oy - L)], fill=col + (150,), width=1))
+    leaf_cols = [(176, 112, 56), (196, 146, 70), (150, 84, 48), (120, 120, 60), (210, 168, 90)]
+    for _ in range(320):
+        x, y = rng.uniform(0, N), rng.uniform(0, N)
+        r = rng.uniform(1.6, 3.2)
+        ang = rng.uniform(0, np.pi)
+        col = leaf_cols[rng.integers(len(leaf_cols))]
+        dx, dy = np.cos(ang) * r, np.sin(ang) * r * 0.5
+
+        def leaf(dd, ox, oy, x=x, y=y, dx=dx, dy=dy, r=r, col=col):
+            pts = [(x - dx + ox, y - dy + oy), (x + dy * 0.8 + ox, y - dx * 0.4 + oy), (x + dx + ox, y + dy + oy), (x - dy * 0.8 + ox, y + dx * 0.4 + oy)]
+            dd.polygon([(p[0] + 0.6, p[1] + 0.8) for p in pts], fill=(30, 40, 30, 110))
+            dd.polygon(pts, fill=col + (235,))
+        wrap_draw(d, leaf)
+    for _ in range(40):
+        x, y = rng.uniform(0, N), rng.uniform(0, N)
+        ang = rng.uniform(0, np.pi)
+        L = rng.uniform(5, 12)
+        wrap_draw(d, lambda dd, ox, oy, x=x, y=y, ang=ang, L=L: dd.line([(x + ox, y + oy), (x + np.cos(ang) * L + ox, y + np.sin(ang) * L * 0.5 + oy)], fill=(96, 70, 50, 200), width=1))
+    img.alpha_composite(layer)
+    return img.convert('RGB')
+
+
+TEX_TASKS = [
+    ('tex_grass', 'grass', ()),
+    ('tex_dirt', 'dirt', ()),
+    ('tex_stone', 'cobble', ()),
+    ('tex_farm', 'farm', ()),
+    ('tex_sand', 'sand', ()),
+    ('tex_forest', 'forest', ()),
+    ('tex_noise', 'noise_tex', ()),
+]
 
 
 if __name__ == '__main__':
-    items = all_ground()
+    items = {n: globals()[fn]() for n, fn, _ in TEX_TASKS}
     sheet = Image.new('RGB', (N * 3 * 2, N * 2 * 2))
     for i, (n, im) in enumerate(items.items()):
         tile = Image.new('RGB', (N * 2, N * 2))

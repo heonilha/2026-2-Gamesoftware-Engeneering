@@ -31,3 +31,4 @@ ipch/
 # In-game F12 screenshots
 SimpleGame/screenshots/
 __pycache__/
+Tools/asset_gen/.cache/
