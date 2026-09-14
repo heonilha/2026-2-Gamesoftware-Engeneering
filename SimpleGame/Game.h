@@ -1,166 +1,52 @@
 #pragma once
 
-#include <random>
+#include <cstdint>
+#include <memory>
 #include <string>
-#include <vector>
 
-#include "Atlas.h"
-#include "Dialogue.h"
-#include "Font.h"
-#include "Input.h"
-#include "Renderer.h"
-#include "World.h"
+#include "AssetCache.h"
+#include "Context.h"
+#include "Scene.h"
 
-enum class Facing { Down, Up, Left, Right };
-
-struct Character
-{
-	std::string id;
-	float x = 0.f, y = 0.f;
-	Facing facing = Facing::Down;
-	Facing homeFacing = Facing::Down;
-	bool moving = false;
-	float animTime = 0.f;
-	const Sprite* frames[3][5] = {};
-
-	bool questTarget = false;
-	bool ambient = false;
-	int road = -1;
-	int roadIndex = 0;
-	int roadDir = 1;
-	float idle = 0.f;
-	int barkIndex = 0;
-
-	// relationship memory: how this neighbour feels about / remembers the player
-	int affinity = 0;
-	bool greeted = false;
-	std::string tone;
-	std::vector<std::wstring> memories;
-};
-
-// 5-minute tutorial: arrive by bus, greet the village head, meet three neighbours
-// (each remembers the tone of your first greeting), then report back.
+// Owns the shared context and the active scene. On startup it makes sure generated assets
+// are present and up to date (running the cached generator behind a loading screen when not),
+// then drives scene transitions with a fade.
 class Game
 {
 public:
 	explicit Game(Renderer* renderer);
+	~Game();
 
-	bool IsReady() const { return m_Ready; }
 	void Update(float dt);
 	void Render();
-	void SetupDebugScene(int scene);
+
+	bool IsBusy() const { return !m_Ready; }   // still generating/loading assets
+	bool WantsQuit() const { return m_Quit; }
+	void SetInputEnabled(bool enabled) { m_Ctx.input.SetEnabled(enabled); }
+	// Scripted scene for --shot captures: 0-6 tutorial, 10 title, 11+ hunting field.
+	void SetDebugScene(int scene, uint32_t seed, bool hasSeed);
 	void RequestScreenshot(const std::string& path) { m_ScreenshotPath = path; }
-	void SetInputEnabled(bool enabled) { m_Input.SetEnabled(enabled); }
 
 private:
-	enum class Mode { Explore, Dialogue, Summary };
+	void OnAssetsReady();
+	void StartFirstScene();
+	std::unique_ptr<Scene> CreateScene(SceneId id);
+	void DrawLoading();
+	uint32_t NextSeed();
 
-	struct Toast
-	{
-		std::wstring text;
-		Color accent;
-		bool heart = false;
-		float t = 0.f;
-	};
-
-	struct Particle
-	{
-		float x, y, vx, vy, phase, size;
-		Color color;
-	};
-
-	struct DialogueState
-	{
-		const DialogueNode* node = nullptr;
-		int npc = -1;
-		std::wstring text;
-		std::vector<std::wstring> lines;
-		float reveal = 0.f;
-		int total = 0;
-		int choice = 0;
-		float choiceAnim = 0.f;
-		float choiceShowT = 0.f;
-		float portraitT = 0.f;
-		std::string portraitKey;
-		float nodeT = 0.f;
-		float boxT = 0.f;
-	};
-
-	int AddCharacter(const std::string& id, float x, float y, Facing f);
-	int FindCharacter(const std::string& id) const;
-	float Rand01();
-
-	void UpdatePlayer(float dt);
-	void UpdateNpcs(float dt);
-	void UpdateCamera(float dt, bool snap);
-	void UpdateParticles(float dt, float dcx, float dcy);
-	void MoveCharacter(Character& c, float dx, float dy);
-	bool HitsCharacter(const Character& self, float x, float y) const;
-	int NearestTalkable() const;
-
-	void StartTalk(int npc);
-	void StartDialogue(const std::string& nodeId, int npc);
-	void ShowNode(const DialogueNode* node);
-	void UpdateDialogue(float dt);
-	void EndDialogue();
-	void Choose(const DialogueChoice& c);
-	void RunAction(const std::string& action, int npc);
-	std::wstring BuildSummary() const;
-	void PushToast(const std::wstring& text, const Color& accent, bool heart);
-
-	void WorldToScreen(float wx, float wy, float& sx, float& sy) const;
-	void DrawWorld();
-	void DrawCharacter(const Character& c, float sx, float sy);
-	void DrawWorldUi();
-	void DrawParticles();
-	void DrawOverlays();
-	void DrawTitle();
-	void DrawObjectives();
-	void DrawMinimap();
-	void DrawToasts();
-	void DrawControls();
-	void DrawDialogue();
-	void DrawSummary();
-	float DrawKeycap(const std::wstring& label, float x, float y, float opacity);
-	float DialogueTextX(bool portrait) const;
-	float DialogueTextWidth(bool portrait) const;
-
-	Renderer* m_R = nullptr;
+	GameContext m_Ctx;
+	AssetCache m_Cache;
+	std::unique_ptr<Scene> m_Scene;
+	SceneId m_Pending = SceneId::None;
+	float m_FadeOut = 0.f;
+	float m_FadeIn = 1.f;
 	bool m_Ready = false;
+	bool m_Quit = false;
+	bool m_FontsOk = false;
 
-	Atlas m_Atlas;
-	Atlas m_Portraits;
-	World m_World;
-	DialogueDB m_Dialogues;
-	Font m_Text, m_TextBold, m_Small, m_SmallBold, m_Title;
-	Texture m_Grass, m_Dirt, m_Stone, m_Farm, m_Sand, m_Noise, m_Dot;
-	const Sprite* m_Shadow = nullptr;
-	const Sprite* m_MarkQuest = nullptr;
-	const Sprite* m_MarkReturn = nullptr;
-	const Sprite* m_Heart = nullptr;
-	const Sprite* m_HeartEmpty = nullptr;
-
-	Input m_Input;
-	std::mt19937 m_Rng;
-
-	std::vector<Character> m_Chars; // [0] is the player
-	Mode m_Mode = Mode::Explore;
-	int m_Stage = 0;                // 0 meet head, 1 greet neighbours, 2 report back, 3 done
-	int m_GreetedCount = 0;
-
-	float m_Time = 0.f;
-	float m_CamX = 0.f, m_CamY = 0.f;
-	float m_Fade = 1.f;
-	float m_IntroDelay = 0.9f;
-	bool m_IntroStarted = false;
-	float m_TitleT = -1.f;
-	float m_ExploreT = 0.f;
-
-	DialogueState m_Dlg;
-	bool m_PendingSummary = false;
-	float m_SummaryT = 0.f;
-	std::vector<Toast> m_Toasts;
-	std::vector<Particle> m_Particles;
+	int m_DebugScene = -1;
+	uint32_t m_Seed = 0;
+	bool m_HasSeed = false;
 
 	std::string m_ScreenshotPath;
 	int m_ShotIndex = 0;

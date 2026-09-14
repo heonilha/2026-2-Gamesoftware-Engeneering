@@ -159,24 +159,45 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AssetCache.h" />
     <ClInclude Include="Atlas.h" />
+    <ClInclude Include="Context.h" />
     <ClInclude Include="Dialogue.h" />
+    <ClInclude Include="FieldScene.h" />
     <ClInclude Include="Font.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Input.h" />
     <ClInclude Include="Renderer.h" />
+    <ClInclude Include="Rpg.h" />
+    <ClInclude Include="Scene.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
+    <ClInclude Include="TextUtil.h" />
+    <ClInclude Include="TitleScene.h" />
+    <ClInclude Include="TutorialScene.h" />
+    <ClInclude Include="Ui.h" />
     <ClInclude Include="World.h" />
+    <ClInclude Include="WorldView.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="AssetCache.cpp" />
     <ClCompile Include="Atlas.cpp" />
+    <ClCompile Include="Context.cpp" />
     <ClCompile Include="Dialogue.cpp" />
+    <ClCompile Include="FieldHud.cpp" />
+    <ClCompile Include="FieldScene.cpp" />
     <ClCompile Include="Font.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="Input.cpp" />
     <ClCompile Include="Renderer.cpp" />
+    <ClCompile Include="Rpg.cpp" />
+    <ClCompile Include="TextUtil.cpp" />
+    <ClCompile Include="TitleScene.cpp" />
+    <ClCompile Include="TutorialScene.cpp" />
+    <ClCompile Include="Ui.cpp" />
     <ClCompile Include="World.cpp" />
+    <ClCompile Include="WorldGen.cpp" />
+    <ClCompile Include="WorldView.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
@@ -186,7 +207,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="Assets\data\rpg.txt" />
     <None Include="Assets\dialogue.txt" />
+    <None Include="Shaders\Fx.fs" />
     <None Include="Shaders\Ground.fs" />
     <None Include="Shaders\Panel.fs" />
     <None Include="Shaders\Screen.vs" />

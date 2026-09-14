@@ -1,0 +1,165 @@
+# 뒷산 사냥터 (레벨 1) 밸런스 데이터
+#
+# [monster id]
+#   kind: slime(점프 공격) | walker(짧은 돌진) | charger(예고 후 긴 돌격)
+#   speed/aggro/range: 추적 속도(타일/초), 인식 거리, 공격 시작 거리
+#   windup: 공격 예고 시간, attack_time/dash_speed: 공격 동작 시간과 속도
+#   poise: true 면 공격 중 피격으로 끊기지 않음
+#   drop: 아이템 | 확률 | 최소 | 최대   (행운 스탯이 확률을 올려 줌)
+# [item id]  kind: gold | consumable | material,  value: 동전 1개당 골드 / 포션 회복량(%)
+# [field level1]  spawn: 몬스터 | 마릿수,  chest_drop: 보물상자 내용물
+
+[monster slime]
+name: 초록 슬라임
+sprite: slime
+kind: slime
+level: 1
+hp: 24
+attack: 5
+defense: 0
+exp: 7
+speed: 1.7
+aggro: 5
+range: 2.2
+windup: 0.45
+attack_time: 0.42
+dash_speed: 5.2
+cooldown: 1.3
+radius: 0.34
+respawn: 12
+hp_bar: 50
+drop: coin | 0.9 | 1 | 2
+drop: jelly | 0.45 | 1 | 1
+drop: potion | 0.06 | 1 | 1
+
+[monster mushroom]
+name: 버섯돌이
+sprite: mushroom
+kind: walker
+level: 2
+hp: 42
+attack: 7
+defense: 2
+exp: 12
+speed: 1.45
+aggro: 5.5
+range: 1.5
+windup: 0.5
+attack_time: 0.24
+dash_speed: 6.5
+cooldown: 1.4
+radius: 0.36
+respawn: 14
+hp_bar: 88
+drop: coin | 0.95 | 1 | 3
+drop: spore | 0.5 | 1 | 1
+drop: herb | 0.15 | 1 | 1
+drop: potion | 0.08 | 1 | 1
+
+[monster boar]
+name: 성난 멧돼지
+sprite: boar
+kind: charger
+level: 3
+hp: 80
+attack: 13
+defense: 4
+exp: 22
+speed: 1.6
+aggro: 6.5
+range: 5.0
+windup: 0.8
+attack_time: 0.75
+dash_speed: 8.5
+cooldown: 2.4
+radius: 0.5
+respawn: 18
+poise: true
+hp_bar: 84
+drop: coin | 1.0 | 2 | 5
+drop: leather | 0.5 | 1 | 1
+drop: tusk | 0.3 | 1 | 1
+drop: potion | 0.12 | 1 | 1
+
+[monster king]
+name: 왕슬라임
+sprite: king
+kind: slime
+level: 5
+hp: 360
+attack: 16
+defense: 6
+exp: 120
+speed: 1.3
+aggro: 7
+range: 3.0
+windup: 0.8
+attack_time: 0.6
+dash_speed: 5.5
+cooldown: 1.8
+radius: 0.75
+scale: 1
+respawn: 60
+elite: true
+poise: true
+hp_bar: 150
+drop: coin | 1.0 | 12 | 20
+drop: jelly | 1.0 | 3 | 5
+drop: potion | 1.0 | 2 | 2
+
+[item coin]
+name: 동전
+desc: 반짝이는 동전. 마을 상점에서 쓸 수 있다.
+icon: item_coin
+kind: gold
+value: 1
+
+[item potion]
+name: 회복 물약
+desc: 마시면 최대 체력의 40%를 회복한다. (Q)
+icon: item_potion
+kind: consumable
+value: 40
+
+[item jelly]
+name: 슬라임 젤리
+desc: 말랑말랑한 젤리. 소희네 가게에서 좋아할 것 같다.
+icon: item_jelly
+kind: material
+
+[item spore]
+name: 버섯 갓 조각
+desc: 버섯돌이의 갓 조각. 순자 할머니 약초 요리에 쓰인다.
+icon: item_spore
+kind: material
+
+[item herb]
+name: 들풀 약초
+desc: 산에서 자란 약초. 향이 좋다.
+icon: item_herb
+kind: material
+
+[item leather]
+name: 멧돼지 가죽
+desc: 질긴 가죽. 덕배 아저씨가 쓸모 있다고 했다.
+icon: item_leather
+kind: material
+
+[item tusk]
+name: 멧돼지 엄니
+desc: 단단한 엄니. 귀한 재료다.
+icon: item_tusk
+kind: material
+
+[field level1]
+goal_level: 5
+size: 112
+chests: 4
+spawn: slime | 18
+spawn: mushroom | 10
+spawn: boar | 6
+spawn: king | 1
+chest_drop: coin | 1.0 | 15 | 30
+chest_drop: potion | 1.0 | 1 | 2
+chest_drop: herb | 0.7 | 1 | 2
+chest_drop: jelly | 0.5 | 1 | 3

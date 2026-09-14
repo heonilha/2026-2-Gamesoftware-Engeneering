@@ -99,12 +99,18 @@ next: elder_finish3
 speaker: elder
 face: happy
 text: 이제 자네도 어엿한 햇살마을 사람일세. 앞으로 잘 지내보세나!
+next: elder_finish4
+
+[elder_finish4]
+speaker: elder
+face: worried
+text: 참, 요즘 뒷산에 슬라임이며 멧돼지가 부쩍 늘었다는구먼. 몸도 풀 겸 한번 둘러봐 주겠나? 북동쪽 숲길 끝이 뒷산 입구일세.
 action: finish_tutorial
 
 [elder_after]
 speaker: elder
 face: happy
-text: 마을은 좀 둘러봤나? 궁금한 게 있으면 언제든 회관으로 오게.
+text: 뒷산에는 가 봤나? 북동쪽 숲길 끝 나무 관문으로 들어가면 된다네. 무리하지는 말게!
 
 # ---------------------------------------------------------------- 한소희 (잡화점)
 [sohee_early]

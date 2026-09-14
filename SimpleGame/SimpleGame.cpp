@@ -21,9 +21,11 @@ but WITHOUT ANY WARRANTY.
 #include "Dependencies\glew.h"
 #include "Dependencies\freeglut.h"
 
+#include "Context.h"
 #include "Game.h"
 #include "Input.h"
 #include "Renderer.h"
+#include "World.h"
 
 namespace
 {
@@ -36,7 +38,7 @@ namespace
 	int g_LastTimeMs = 0;
 	float g_Accumulator = 0.f;
 
-	// --shot <file> [--scene N] [--frames N]: render a scripted scene and save a PNG
+	// --shot <file> [--scene N] [--frames N] [--seed N]: render a scripted scene and save a PNG
 	std::string g_ShotPath;
 	int g_ShotFrames = 90;
 	int g_Frame = 0;
@@ -44,7 +46,7 @@ namespace
 
 void RenderScene()
 {
-	if (!g_ShotPath.empty() && ++g_Frame >= g_ShotFrames)
+	if (!g_ShotPath.empty() && !g_Game->IsBusy() && ++g_Frame >= g_ShotFrames)
 	{
 		g_Game->RequestScreenshot(g_ShotPath);
 		g_Game->Render();
@@ -62,6 +64,8 @@ void Idle()
 		glutPostRedisplay();
 		return;
 	}
+	if (g_Game->WantsQuit())
+		exit(0);
 	const int nowMs = glutGet(GLUT_ELAPSED_TIME);
 	float frameTime = (nowMs - g_LastTimeMs) / 1000.0f;
 	g_LastTimeMs = nowMs;
@@ -85,6 +89,9 @@ void Reshape(int w, int h)
 int main(int argc, char** argv)
 {
 	int scene = 0;
+	unsigned long seed = 0;
+	bool hasSeed = false;
+	int mapCheck = 0;
 	for (int i = 1; i + 1 < argc; ++i)
 	{
 		if (strcmp(argv[i], "--shot") == 0)
@@ -93,6 +100,13 @@ int main(int argc, char** argv)
 			scene = atoi(argv[++i]);
 		else if (strcmp(argv[i], "--frames") == 0)
 			g_ShotFrames = atoi(argv[++i]);
+		else if (strcmp(argv[i], "--seed") == 0)
+		{
+			seed = strtoul(argv[++i], nullptr, 10);
+			hasSeed = true;
+		}
+		else if (strcmp(argv[i], "--mapcheck") == 0)
+			mapCheck = atoi(argv[++i]);
 	}
 
 	glutInit(&argc, argv);
@@ -112,15 +126,44 @@ int main(int argc, char** argv)
 	g_Renderer = new Renderer(WINDOW_W, WINDOW_H);
 	if (!g_Renderer->IsInitialized())
 		std::cout << "Renderer could not be initialized..\n";
+
+	if (mapCheck > 0)
+	{
+		// --mapcheck N [--seed S]: generate N hunting fields and verify, using only the runtime
+		// collision test, that every walkable spot can be reached from the camp.
+		GameContext ctx;
+		ctx.r = g_Renderer;
+		ctx.atlas.Load(g_Renderer, "./Assets/atlas.png", "./Assets/atlas.txt");
+		ctx.rpg.Load("./Assets/data/rpg.txt");
+		const FieldDef& field = ctx.rpg.Field();
+		int failures = 0;
+		for (int i = 0; i < mapCheck; ++i)
+		{
+			const uint32_t s = (hasSeed ? (uint32_t)seed : 1000u) + (uint32_t)i;
+			World world;
+			FieldLayout layout;
+			world.BuildField(g_Renderer, ctx.atlas, s, field.size, field.population, field.chests, layout);
+			int walkable = 0;
+			const int unreachable = world.CountUnreachableWalkable(layout.spawn.x + 0.5f, layout.spawn.y + 1.0f, &walkable);
+			std::cout << "  seed " << s << ": walkable " << walkable << ", unreachable " << unreachable
+				<< (unreachable > 0 ? "  <-- FAIL" : "") << "\n";
+			if (unreachable > 0)
+				++failures;
+			world.Release(g_Renderer);
+		}
+		std::cout << "mapcheck: " << (mapCheck - failures) << " / " << mapCheck << " maps fully reachable\n";
+		return failures == 0 ? 0 : 1;
+	}
+
 	g_Game = new Game(g_Renderer);
-	if (!g_Game->IsReady())
-		std::cout << "Some assets failed to load. Run from the SimpleGame folder (Assets/, Shaders/).\n";
 
 	if (!g_ShotPath.empty())
 	{
 		g_Game->SetInputEnabled(false);
-		g_Game->SetupDebugScene(scene);
+		g_Game->SetDebugScene(scene, (uint32_t)seed, hasSeed);
 	}
+	else if (hasSeed)
+		g_Game->SetDebugScene(-1, (uint32_t)seed, true);
 	g_LastTimeMs = glutGet(GLUT_ELAPSED_TIME);
 
 	glutDisplayFunc(RenderScene);

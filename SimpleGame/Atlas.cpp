@@ -54,7 +54,7 @@ const Sprite* Atlas::Get(const std::string& name) const
 	return &it->second;
 }
 
-void Atlas::Draw(Renderer* renderer, const Sprite* s, float x, float y, const Color& c, bool flipX, float scale) const
+void Atlas::Draw(Renderer* renderer, const Sprite* s, float x, float y, const Color& c, bool flipX, float scale, const SpriteFx* fx) const
 {
 	if (!s)
 		return;
@@ -65,7 +65,13 @@ void Atlas::Draw(Renderer* renderer, const Sprite* s, float x, float y, const Co
 	const float px = std::floor(x - ax + 0.5f);
 	const float py = std::floor(y - s->ay * scale + 0.5f);
 	if (flipX)
-		renderer->DrawSprite(*s->tex, px, py, w, h, s->u1, s->v0, s->u0, s->v1, c);
+		renderer->DrawSprite(*s->tex, px, py, w, h, s->u1, s->v0, s->u0, s->v1, c, fx);
 	else
-		renderer->DrawSprite(*s->tex, px, py, w, h, s->u0, s->v0, s->u1, s->v1, c);
+		renderer->DrawSprite(*s->tex, px, py, w, h, s->u0, s->v0, s->u1, s->v1, c, fx);
+}
+
+const Sprite* Atlas::Find(const std::string& name) const
+{
+	auto it = m_Sprites.find(name);
+	return it == m_Sprites.end() ? nullptr : &it->second;
 }

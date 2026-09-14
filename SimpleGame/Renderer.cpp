@@ -2,6 +2,7 @@
 #include "Renderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -66,6 +67,8 @@ namespace
 	{
 		glUniform4f(U(program, name), c.r, c.g, c.b, c.a);
 	}
+
+	const SpriteFx NO_FX;
 }
 
 Renderer::Renderer(int windowSizeX, int windowSizeY)
@@ -75,6 +78,7 @@ Renderer::Renderer(int windowSizeX, int windowSizeY)
 
 	m_SpriteShader = CompileShaders("./Shaders/Sprite.vs", "./Shaders/Sprite.fs");
 	m_PanelShader = CompileShaders("./Shaders/Screen.vs", "./Shaders/Panel.fs");
+	m_FxShader = CompileShaders("./Shaders/Screen.vs", "./Shaders/Fx.fs");
 	m_GroundShader = CompileShaders("./Shaders/Screen.vs", "./Shaders/Ground.fs");
 
 	glGenVertexArrays(1, &m_BatchVAO);
@@ -82,12 +86,14 @@ Renderer::Renderer(int windowSizeX, int windowSizeY)
 	glBindVertexArray(m_BatchVAO);
 	glBindBuffer(GL_ARRAY_BUFFER, m_BatchVBO);
 	glBufferData(GL_ARRAY_BUFFER, MAX_BATCH_VERTICES * sizeof(Vertex), nullptr, GL_STREAM_DRAW);
-	glEnableVertexAttribArray(0);
-	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)0);
-	glEnableVertexAttribArray(1);
-	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(sizeof(float) * 2));
-	glEnableVertexAttribArray(2);
-	glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)(sizeof(float) * 4));
+	const GLint sizes[5] = { 2, 2, 4, 4, 2 };
+	size_t offset = 0;
+	for (GLuint i = 0; i < 5; ++i)
+	{
+		glEnableVertexAttribArray(i);
+		glVertexAttribPointer(i, sizes[i], GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offset);
+		offset += sizeof(float) * sizes[i];
+	}
 
 	glGenVertexArrays(1, &m_QuadVAO);
 	glGenBuffers(1, &m_QuadVBO);
@@ -100,10 +106,11 @@ Renderer::Renderer(int windowSizeX, int windowSizeY)
 
 	const unsigned char white[4] = { 255, 255, 255, 255 };
 	m_White = CreateTexture(1, 1, white, false, true);
+	m_Noise = m_White;
 
 	m_Vertices.reserve(MAX_BATCH_VERTICES);
 
-	m_Initialized = m_SpriteShader != 0 && m_PanelShader != 0 && m_GroundShader != 0;
+	m_Initialized = m_SpriteShader != 0 && m_PanelShader != 0 && m_FxShader != 0 && m_GroundShader != 0;
 }
 
 Renderer::~Renderer()
@@ -213,6 +220,16 @@ void Renderer::UpdateTexture(const Texture& tex, int x, int y, int w, int h, con
 	glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 }
 
+void Renderer::DeleteTexture(Texture& tex)
+{
+	if (tex.id)
+	{
+		Flush();
+		glDeleteTextures(1, &tex.id);
+	}
+	tex = Texture();
+}
+
 Texture Renderer::LoadTexture(const std::string& path, bool repeat, bool mipmaps)
 {
 	EnsureGdiplus();
@@ -271,44 +288,48 @@ void Renderer::BeginFrame(const Color& clear)
 	glClearColor(clear.r, clear.g, clear.b, clear.a);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	m_Vertices.clear();
-	m_BatchTexture = 0;
+	m_BatchTexture = Texture();
 }
 
-void Renderer::PushVertex(float x, float y, float u, float v, const Color& c)
+void Renderer::PushVertex(float x, float y, float u, float v, const Color& c, const SpriteFx& fx, float sway)
 {
-	m_Vertices.push_back({ x, y, u, v, c.r, c.g, c.b, c.a });
+	m_Vertices.push_back({ x, y, u, v, c.r, c.g, c.b, c.a, fx.flash, fx.dissolve, fx.outline, fx.flashRed, sway, fx.swayPhase });
+}
+
+void Renderer::BindBatchTexture(const Texture& tex)
+{
+	if (tex.id != m_BatchTexture.id || m_Vertices.size() + 6 > MAX_BATCH_VERTICES)
+	{
+		Flush();
+		m_BatchTexture = tex;
+	}
 }
 
 void Renderer::DrawSprite(const Texture& tex, float x, float y, float w, float h,
-	float u0, float v0, float u1, float v1, const Color& c)
+	float u0, float v0, float u1, float v1, const Color& c, const SpriteFx* fx)
 {
 	if (tex.id == 0)
 		return;
-	if (tex.id != m_BatchTexture || m_Vertices.size() + 6 > MAX_BATCH_VERTICES)
-	{
-		Flush();
-		m_BatchTexture = tex.id;
-	}
-	PushVertex(x, y, u0, v0, c);
-	PushVertex(x + w, y, u1, v0, c);
-	PushVertex(x + w, y + h, u1, v1, c);
-	PushVertex(x, y, u0, v0, c);
-	PushVertex(x + w, y + h, u1, v1, c);
-	PushVertex(x, y + h, u0, v1, c);
+	BindBatchTexture(tex);
+	const SpriteFx& f = fx ? *fx : NO_FX;
+	// sway only moves the top edge so the sprite stays planted on the ground
+	const float s = f.sway;
+	PushVertex(x, y, u0, v0, c, f, s);
+	PushVertex(x + w, y, u1, v0, c, f, s);
+	PushVertex(x + w, y + h, u1, v1, c, f, 0.f);
+	PushVertex(x, y, u0, v0, c, f, s);
+	PushVertex(x + w, y + h, u1, v1, c, f, 0.f);
+	PushVertex(x, y + h, u0, v1, c, f, 0.f);
 }
 
 void Renderer::DrawQuad(const Texture& tex, const float xy[8], const float uv[8], const Color& c)
 {
 	if (tex.id == 0)
 		return;
-	if (tex.id != m_BatchTexture || m_Vertices.size() + 6 > MAX_BATCH_VERTICES)
-	{
-		Flush();
-		m_BatchTexture = tex.id;
-	}
+	BindBatchTexture(tex);
 	const int order[6] = { 0, 1, 2, 0, 2, 3 };
 	for (int i : order)
-		PushVertex(xy[i * 2], xy[i * 2 + 1], uv[i * 2], uv[i * 2 + 1], c);
+		PushVertex(xy[i * 2], xy[i * 2 + 1], uv[i * 2], uv[i * 2 + 1], c, NO_FX, 0.f);
 }
 
 void Renderer::DrawRect(float x, float y, float w, float h, const Color& c)
@@ -322,9 +343,14 @@ void Renderer::Flush()
 		return;
 	glUseProgram(m_SpriteShader);
 	glUniform2f(U(m_SpriteShader, "u_Screen"), (float)m_Width, (float)m_Height);
+	glUniform1f(U(m_SpriteShader, "u_Time"), m_Time);
+	glUniform2f(U(m_SpriteShader, "u_TexelSize"), 1.f / std::max(1, m_BatchTexture.w), 1.f / std::max(1, m_BatchTexture.h));
 	glUniform1i(U(m_SpriteShader, "u_Tex"), 0);
+	glUniform1i(U(m_SpriteShader, "u_Noise"), 1);
+	glActiveTexture(GL_TEXTURE1);
+	glBindTexture(GL_TEXTURE_2D, m_Noise.id);
 	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, m_BatchTexture);
+	glBindTexture(GL_TEXTURE_2D, m_BatchTexture.id);
 	glBindVertexArray(m_BatchVAO);
 	glBindBuffer(GL_ARRAY_BUFFER, m_BatchVBO);
 	glBufferData(GL_ARRAY_BUFFER, MAX_BATCH_VERTICES * sizeof(Vertex), nullptr, GL_STREAM_DRAW);
@@ -335,16 +361,24 @@ void Renderer::Flush()
 }
 
 // ---------------------------------------------------------------------------
-// panels & ground
+// panels, effects & ground
 // ---------------------------------------------------------------------------
+void Renderer::DrawScreenQuad(float x0, float y0, float x1, float y1)
+{
+	const float quad[12] = { x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1 };
+	glBindVertexArray(m_QuadVAO);
+	glBindBuffer(GL_ARRAY_BUFFER, m_QuadVBO);
+	glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STREAM_DRAW);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	glBindVertexArray(0);
+}
+
 void Renderer::DrawPanel(float x, float y, float w, float h, const PanelStyle& s, float opacity)
 {
 	if (opacity <= 0.f)
 		return;
 	Flush();
 	const float m = s.shadowSize * 2.f + std::abs(s.shadowOffsetY) + 2.f;
-	const float x0 = x - m, y0 = y - m, x1 = x + w + m, y1 = y + h + m;
-	const float quad[12] = { x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1 };
 
 	glUseProgram(m_PanelShader);
 	glUniform2f(U(m_PanelShader, "u_Screen"), (float)m_Width, (float)m_Height);
@@ -361,27 +395,47 @@ void Renderer::DrawPanel(float x, float y, float w, float h, const PanelStyle& s
 	glUniform1f(U(m_PanelShader, "u_InverseShadow"), s.inverseShadow ? 1.f : 0.f);
 	glUniform1f(U(m_PanelShader, "u_Opacity"), opacity);
 
-	glBindVertexArray(m_QuadVAO);
-	glBindBuffer(GL_ARRAY_BUFFER, m_QuadVBO);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STREAM_DRAW);
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-	glBindVertexArray(0);
+	if (s.inverseShadow)
+		DrawScreenQuad(0.f, 0.f, (float)m_Width, (float)m_Height);
+	else
+		DrawScreenQuad(x - m, y - m, x + w + m, y + h + m);
+}
+
+void Renderer::DrawFx(const FxParams& fx)
+{
+	if (fx.color.a <= 0.f)
+		return;
+	Flush();
+	glUseProgram(m_FxShader);
+	glUniform2f(U(m_FxShader, "u_Screen"), (float)m_Width, (float)m_Height);
+	glUniform4f(U(m_FxShader, "u_Rect"), fx.cx, fx.cy, fx.rx, fx.ry);
+	glUniform1i(U(m_FxShader, "u_Type"), (int)fx.type);
+	SetColor(m_FxShader, "u_Color", fx.color);
+	SetColor(m_FxShader, "u_Color2", fx.color2);
+	glUniform4f(U(m_FxShader, "u_Params"), fx.p0, fx.p1, fx.p2, fx.p3);
+	glUniform1f(U(m_FxShader, "u_Additive"), fx.additive);
+	glUniform1f(U(m_FxShader, "u_Time"), m_Time);
+	glUniform1i(U(m_FxShader, "u_Noise"), 0);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, m_Noise.id);
+	DrawScreenQuad(fx.cx - fx.rx, fx.cy - fx.ry, fx.cx + fx.rx, fx.cy + fx.ry);
 }
 
 void Renderer::DrawGround(const GroundParams& p)
 {
 	Flush();
 	const float W = (float)m_Width, H = (float)m_Height;
-	const float quad[12] = { 0, 0, W, 0, W, H, 0, 0, W, H, 0, H };
 
 	glUseProgram(m_GroundShader);
 	glUniform2f(U(m_GroundShader, "u_Screen"), W, H);
 	glUniform2f(U(m_GroundShader, "u_Cam"), p.camX, p.camY);
 	glUniform1f(U(m_GroundShader, "u_WorldSize"), p.worldSize);
 	glUniform1f(U(m_GroundShader, "u_Time"), p.time);
+	glUniform1f(U(m_GroundShader, "u_LayerBScale"), p.layerBScale);
+	glUniform1f(U(m_GroundShader, "u_Wind"), p.wind);
 
-	const Texture* texs[7] = { &p.mask, &p.grass, &p.dirt, &p.stone, &p.farm, &p.sand, &p.noise };
-	const char* names[7] = { "u_Mask", "u_Grass", "u_Dirt", "u_Stone", "u_Farm", "u_Sand", "u_Noise" };
+	const Texture* texs[7] = { &p.mask, &p.grass, &p.dirt, &p.stone, &p.layerB, &p.sand, &p.noise };
+	const char* names[7] = { "u_Mask", "u_Grass", "u_Dirt", "u_Stone", "u_LayerB", "u_Sand", "u_Noise" };
 	for (int i = 0; i < 7; ++i)
 	{
 		glActiveTexture(GL_TEXTURE0 + i);
@@ -389,12 +443,7 @@ void Renderer::DrawGround(const GroundParams& p)
 		glUniform1i(U(m_GroundShader, names[i]), i);
 	}
 	glActiveTexture(GL_TEXTURE0);
-
-	glBindVertexArray(m_QuadVAO);
-	glBindBuffer(GL_ARRAY_BUFFER, m_QuadVBO);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STREAM_DRAW);
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-	glBindVertexArray(0);
+	DrawScreenQuad(0.f, 0.f, W, H);
 }
 
 bool Renderer::SaveScreenshot(const std::string& path)

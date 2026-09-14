@@ -20,9 +20,10 @@ class Atlas
 public:
 	bool Load(Renderer* renderer, const std::string& png, const std::string& txt);
 	const Sprite* Get(const std::string& name) const;
+	const Sprite* Find(const std::string& name) const; // like Get, but silent when missing
 
 	void Draw(Renderer* renderer, const Sprite* s, float x, float y, const Color& c,
-		bool flipX = false, float scale = 1.f) const;
+		bool flipX = false, float scale = 1.f, const SpriteFx* fx = nullptr) const;
 
 private:
 	Texture m_Tex;

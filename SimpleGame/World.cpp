@@ -7,7 +7,6 @@
 
 namespace
 {
-	const int N = World::SIZE * World::MASK_RES;
 
 	float SmoothStep(float e0, float e1, float x)
 	{
@@ -17,6 +16,67 @@ namespace
 	}
 }
 
+void World::Reset(int size)
+{
+	m_Size = size;
+	m_MaskN = size * MASK_RES;
+	for (auto& m : m_Mask)
+		m.assign((size_t)m_MaskN * m_MaskN, 0.f);
+	m_Occupied.assign((size_t)size * size, 0);
+	m_BuildingTiles.assign((size_t)size * size, 0);
+	m_TreeTiles.assign((size_t)size * size, 0);
+	m_Bridge.assign((size_t)size * size, 0);
+	m_Open.assign((size_t)size * size, 1);
+	m_Distance.assign((size_t)size * size, 0);
+	m_Cells.assign((size_t)size * size, std::vector<int>());
+	m_Objects.clear();
+	m_Roads.clear();
+}
+
+void World::Release(Renderer* renderer)
+{
+	renderer->DeleteTexture(m_MaskTex);
+	renderer->DeleteTexture(m_MiniTex);
+}
+
+bool World::TileOpen(int tx, int ty) const
+{
+	if (tx < 0 || ty < 0 || tx >= m_Size || ty >= m_Size)
+		return false;
+	return m_Open[(size_t)ty * m_Size + tx] != 0;
+}
+
+int World::PathDistance(int tx, int ty) const
+{
+	if (tx < 0 || ty < 0 || tx >= m_Size || ty >= m_Size)
+		return -1;
+	return m_Distance[(size_t)ty * m_Size + tx];
+}
+
+void World::SetObjectSprite(int index, const Sprite* sprite)
+{
+	if (index >= 0 && index < (int)m_Objects.size())
+		m_Objects[index].sprite = sprite;
+}
+
+bool World::OnBridge(float x, float y) const
+{
+	const int tx = (int)std::floor(x), ty = (int)std::floor(y);
+	if (tx < 0 || ty < 0 || tx >= m_Size || ty >= m_Size)
+		return false;
+	return m_Bridge[(size_t)ty * m_Size + tx] != 0;
+}
+
+void World::UploadMask(Renderer* renderer)
+{
+	std::vector<unsigned char> px((size_t)m_MaskN * m_MaskN * 4);
+	for (size_t i = 0; i < (size_t)m_MaskN * m_MaskN; ++i)
+		for (int c = 0; c < 4; ++c)
+			px[i * 4 + c] = (unsigned char)(std::min(1.f, m_Mask[c][i]) * 255.f + 0.5f);
+	renderer->DeleteTexture(m_MaskTex);
+	m_MaskTex = renderer->CreateTexture(m_MaskN, m_MaskN, px.data(), false, true);
+}
+
 // ---------------------------------------------------------------------------
 // terrain painting
 // ---------------------------------------------------------------------------
@@ -24,9 +84,9 @@ void World::Paint(int ch, float cx, float cy, float radius, float soft)
 {
 	const float reach = radius + soft;
 	const int x0 = std::max(0, (int)((cx - reach) * MASK_RES));
-	const int x1 = std::min(N - 1, (int)((cx + reach) * MASK_RES) + 1);
+	const int x1 = std::min(m_MaskN - 1, (int)((cx + reach) * MASK_RES) + 1);
 	const int y0 = std::max(0, (int)((cy - reach) * MASK_RES));
-	const int y1 = std::min(N - 1, (int)((cy + reach) * MASK_RES) + 1);
+	const int y1 = std::min(m_MaskN - 1, (int)((cy + reach) * MASK_RES) + 1);
 	for (int ty = y0; ty <= y1; ++ty)
 	{
 		for (int tx = x0; tx <= x1; ++tx)
@@ -34,7 +94,7 @@ void World::Paint(int ch, float cx, float cy, float radius, float soft)
 			const float wx = (tx + 0.5f) / MASK_RES - cx;
 			const float wy = (ty + 0.5f) / MASK_RES - cy;
 			const float v = 1.f - SmoothStep(radius - soft, radius + soft, std::sqrt(wx * wx + wy * wy));
-			float& m = m_Mask[ch][(size_t)ty * N + tx];
+			float& m = m_Mask[ch][(size_t)ty * m_MaskN + tx];
 			m = std::max(m, v);
 		}
 	}
@@ -56,9 +116,9 @@ void World::PaintRoad(const std::vector<Vec2>& pts, float width)
 void World::PaintRect(int ch, float x0, float y0, float x1, float y1, float soft)
 {
 	const int tx0 = std::max(0, (int)((x0 - soft) * MASK_RES));
-	const int tx1 = std::min(N - 1, (int)((x1 + soft) * MASK_RES) + 1);
+	const int tx1 = std::min(m_MaskN - 1, (int)((x1 + soft) * MASK_RES) + 1);
 	const int ty0 = std::max(0, (int)((y0 - soft) * MASK_RES));
-	const int ty1 = std::min(N - 1, (int)((y1 + soft) * MASK_RES) + 1);
+	const int ty1 = std::min(m_MaskN - 1, (int)((y1 + soft) * MASK_RES) + 1);
 	for (int ty = ty0; ty <= ty1; ++ty)
 	{
 		for (int tx = tx0; tx <= tx1; ++tx)
@@ -71,7 +131,7 @@ void World::PaintRect(int ch, float x0, float y0, float x1, float y1, float soft
 			if (sd == 0.f)
 				sd = -std::min(std::min(wx - x0, x1 - wx), std::min(wy - y0, y1 - wy));
 			const float v = 1.f - SmoothStep(-soft, soft, sd);
-			float& m = m_Mask[ch][(size_t)ty * N + tx];
+			float& m = m_Mask[ch][(size_t)ty * m_MaskN + tx];
 			m = std::max(m, v);
 		}
 	}
@@ -79,9 +139,9 @@ void World::PaintRect(int ch, float x0, float y0, float x1, float y1, float soft
 
 float World::Mask(int channel, float x, float y) const
 {
-	const int tx = std::min(N - 1, std::max(0, (int)(x * MASK_RES)));
-	const int ty = std::min(N - 1, std::max(0, (int)(y * MASK_RES)));
-	return m_Mask[channel][(size_t)ty * N + tx];
+	const int tx = std::min(m_MaskN - 1, std::max(0, (int)(x * MASK_RES)));
+	const int ty = std::min(m_MaskN - 1, std::max(0, (int)(y * MASK_RES)));
+	return m_Mask[channel][(size_t)ty * m_MaskN + tx];
 }
 
 // ---------------------------------------------------------------------------
@@ -95,7 +155,7 @@ bool World::Free(float x, float y, float margin) const
 	{
 		for (int tx = x0; tx <= x1; ++tx)
 		{
-			if (tx >= 0 && ty >= 0 && tx < SIZE && ty < SIZE && m_Occupied[(size_t)ty * SIZE + tx])
+			if (tx >= 0 && ty >= 0 && tx < m_Size && ty < m_Size && m_Occupied[(size_t)ty * m_Size + tx])
 				return false;
 		}
 	}
@@ -104,9 +164,9 @@ bool World::Free(float x, float y, float margin) const
 
 void World::Occupy(float x0, float y0, float x1, float y1)
 {
-	for (int ty = std::max(0, (int)std::floor(y0)); ty <= std::min(SIZE - 1, (int)std::floor(y1)); ++ty)
-		for (int tx = std::max(0, (int)std::floor(x0)); tx <= std::min(SIZE - 1, (int)std::floor(x1)); ++tx)
-			m_Occupied[(size_t)ty * SIZE + tx] = 1;
+	for (int ty = std::max(0, (int)std::floor(y0)); ty <= std::min(m_Size - 1, (int)std::floor(y1)); ++ty)
+		for (int tx = std::max(0, (int)std::floor(x0)); tx <= std::min(m_Size - 1, (int)std::floor(x1)); ++tx)
+			m_Occupied[(size_t)ty * m_Size + tx] = 1;
 }
 
 int World::Add(const Sprite* s, float x, float y)
@@ -124,30 +184,31 @@ void World::Insert(int index)
 	const WorldObject& o = m_Objects[index];
 	const float ex = o.shape == Shape::Circle ? o.r : o.hx;
 	const float ey = o.shape == Shape::Circle ? o.r : o.hy;
-	const int x0 = std::max(0, (int)std::floor(o.x - ex)), x1 = std::min(SIZE - 1, (int)std::floor(o.x + ex));
-	const int y0 = std::max(0, (int)std::floor(o.y - ey)), y1 = std::min(SIZE - 1, (int)std::floor(o.y + ey));
+	const int x0 = std::max(0, (int)std::floor(o.x - ex)), x1 = std::min(m_Size - 1, (int)std::floor(o.x + ex));
+	const int y0 = std::max(0, (int)std::floor(o.y - ey)), y1 = std::min(m_Size - 1, (int)std::floor(o.y + ey));
 	for (int ty = y0; ty <= y1; ++ty)
 		for (int tx = x0; tx <= x1; ++tx)
-			m_Cells[(size_t)ty * SIZE + tx].push_back(index);
+			m_Cells[(size_t)ty * m_Size + tx].push_back(index);
 }
 
 bool World::Blocked(float x, float y, float radius) const
 {
 	const float edge = 2.5f;
-	if (x < edge || y < edge || x > SIZE - edge || y > SIZE - edge)
+	if (x < edge || y < edge || x > m_Size - edge || y > m_Size - edge)
 		return true;
 	const float o = radius * 0.8f;
-	if (Mask(3, x, y) > 0.5f || Mask(3, x + o, y) > 0.5f || Mask(3, x - o, y) > 0.5f ||
-		Mask(3, x, y + o) > 0.5f || Mask(3, x, y - o) > 0.5f)
+	// water blocks movement except on bridge tiles
+	auto wet = [&](float px, float py) { return Mask(3, px, py) > 0.5f && !OnBridge(px, py); };
+	if (wet(x, y) || wet(x + o, y) || wet(x - o, y) || wet(x, y + o) || wet(x, y - o))
 		return true;
 
-	const int x0 = std::max(0, (int)std::floor(x - radius)), x1 = std::min(SIZE - 1, (int)std::floor(x + radius));
-	const int y0 = std::max(0, (int)std::floor(y - radius)), y1 = std::min(SIZE - 1, (int)std::floor(y + radius));
+	const int x0 = std::max(0, (int)std::floor(x - radius)), x1 = std::min(m_Size - 1, (int)std::floor(x + radius));
+	const int y0 = std::max(0, (int)std::floor(y - radius)), y1 = std::min(m_Size - 1, (int)std::floor(y + radius));
 	for (int ty = y0; ty <= y1; ++ty)
 	{
 		for (int tx = x0; tx <= x1; ++tx)
 		{
-			for (int idx : m_Cells[(size_t)ty * SIZE + tx])
+			for (int idx : m_Cells[(size_t)ty * m_Size + tx])
 			{
 				const WorldObject& ob = m_Objects[idx];
 				if (ob.shape == Shape::Circle)
@@ -174,15 +235,9 @@ bool World::Blocked(float x, float y, float radius) const
 // ---------------------------------------------------------------------------
 // the village layout
 // ---------------------------------------------------------------------------
-void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2>& reserved)
+void World::BuildVillage(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2>& reserved)
 {
-	for (auto& m : m_Mask)
-		m.assign((size_t)N * N, 0.f);
-	m_Occupied.assign((size_t)SIZE * SIZE, 0);
-	m_BuildingTiles.assign((size_t)SIZE * SIZE, 0);
-	m_TreeTiles.assign((size_t)SIZE * SIZE, 0);
-	m_Cells.assign((size_t)SIZE * SIZE, std::vector<int>());
-	m_Objects.clear();
+	Reset(128);
 	m_Objects.reserve(9000);
 
 	std::mt19937 rng(20260910u);
@@ -257,7 +312,7 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 		Occupy(b.x0 - 1.f, b.y0 - 1.f, b.x0 + s->fw + 1.f, b.y0 + s->fd + 1.f);
 		for (int ty = (int)b.y0; ty < (int)std::ceil(b.y0 + s->fd); ++ty)
 			for (int tx = (int)b.x0; tx < (int)std::ceil(b.x0 + s->fw); ++tx)
-				m_BuildingTiles[(size_t)ty * SIZE + tx] = 1;
+				m_BuildingTiles[(size_t)ty * m_Size + tx] = 1;
 	}
 
 	// plaza & landmarks
@@ -343,6 +398,10 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 			prop("lamp", lx, ly, Shape::Circle, 0.18f, 0.f, false, false);
 	}
 
+	// wooden gate at the end of the north-east forest trail: the way to the hunting field
+	prop("gate_mountain", 89.4f, 18.4f, Shape::None, 0.f, 0.f, false, false);
+	Occupy(86.5f, 14.f, 92.5f, 21.5f);
+
 	// blossom trees framing the pavilion and the shop
 	const Vec2 blossoms[] = { { 54.2f, 82.4f }, { 63.2f, 84.0f }, { 57.4f, 89.6f }, { 68.2f, 46.6f } };
 	for (const Vec2& p : blossoms)
@@ -352,7 +411,7 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 		m_Objects[idx].r = 0.38f;
 		Insert(idx);
 		Occupy(p.x - 0.6f, p.y - 0.6f, p.x + 0.6f, p.y + 0.6f);
-		m_TreeTiles[(size_t)(int)p.y * SIZE + (int)p.x] = 1;
+		m_TreeTiles[(size_t)(int)p.y * m_Size + (int)p.x] = 1;
 	}
 
 	const char* broadleaf[] = { "tree_a", "tree_b", "tree_c" };
@@ -360,7 +419,7 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 	auto tree = [&](float x, float y, float pineChance) {
 		if (x > 50.f && x < 70.f && y > 78.f && y < 95.f)
 			return; // keep the pavilion and its approach open
-		const bool inside = x > 0.f && y > 0.f && x < SIZE && y < SIZE;
+		const bool inside = x > 0.f && y > 0.f && x < m_Size && y < m_Size;
 		if (inside && !Free(x, y, 0.5f))
 			return;
 		const bool pine = rnd() < pineChance;
@@ -372,21 +431,22 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 			m_Objects[idx].r = 0.38f;
 			Insert(idx);
 			Occupy(x - 0.5f, y - 0.5f, x + 0.5f, y + 0.5f);
-			m_TreeTiles[(size_t)(int)y * SIZE + (int)x] = 1;
+			m_Objects[idx].sway = 1.2f;
+			m_TreeTiles[(size_t)(int)y * m_Size + (int)x] = 1;
 		}
 	};
 
 	// dense forest ring, continuing a little past the map edge so the border never looks empty
-	for (int ty = -8; ty < SIZE + 8; ++ty)
+	for (int ty = -8; ty < m_Size + 8; ++ty)
 	{
-		for (int tx = -8; tx < SIZE + 8; ++tx)
+		for (int tx = -8; tx < m_Size + 8; ++tx)
 		{
-			const int d = std::min(std::min(tx, ty), std::min(SIZE - 1 - tx, SIZE - 1 - ty));
+			const int d = std::min(std::min(tx, ty), std::min(m_Size - 1 - tx, m_Size - 1 - ty));
 			if (d >= 12)
 				continue;
 			const float p = d < 0 ? 0.5f : 0.55f - d * 0.037f;
 			if (rnd() < p)
-				tree(tx + rnd(), ty + rnd(), (tx + ty) < SIZE ? 0.55f : 0.2f);
+				tree(tx + rnd(), ty + rnd(), (tx + ty) < m_Size ? 0.55f : 0.2f);
 		}
 	}
 	struct Grove { float x0, y0, x1, y1, density, pine; };
@@ -411,7 +471,10 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 		const float x = 50.f + std::cos(a) * r * 1.2f, y = 94.f + std::sin(a) * r;
 		const float w = Mask(3, x, y);
 		if (w > 0.28f && w < 0.46f && rnd() < 0.35f)
+		{
 			prop("reeds", x, y, Shape::None, 0.f, 0.f, false, rnd() < 0.5f);
+			m_Objects.back().sway = 3.f;
+		}
 		else if (w > 0.8f && rnd() < 0.12f)
 			prop(rnd() < 0.3f ? "lily_flower" : "lily", x, y, Shape::None, 0.f, 0.f, true, rnd() < 0.5f);
 	}
@@ -421,28 +484,34 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 	const char* tufts[] = { "grass_tuft", "grass_tuft2" };
 	for (int i = 0; i < 900; ++i)
 	{
-		const float x = 5.f + rnd() * (SIZE - 10), y = 5.f + rnd() * (SIZE - 10);
+		const float x = 5.f + rnd() * (m_Size - 10), y = 5.f + rnd() * (m_Size - 10);
 		if (Free(x, y, 0.1f))
+		{
 			prop(tufts[(int)(rnd() * 2) % 2], x, y, Shape::None, 0.f, 0.f, true, rnd() < 0.5f);
+			m_Objects.back().sway = 2.5f;
+		}
 	}
 	for (int i = 0; i < 700; ++i)
 	{
 		const bool meadow = i < 220;
-		const float x = meadow ? 64.f + rnd() * 40.f : 5.f + rnd() * (SIZE - 10);
-		const float y = meadow ? 78.f + rnd() * 36.f : 5.f + rnd() * (SIZE - 10);
+		const float x = meadow ? 64.f + rnd() * 40.f : 5.f + rnd() * (m_Size - 10);
+		const float y = meadow ? 78.f + rnd() * 36.f : 5.f + rnd() * (m_Size - 10);
 		if (Free(x, y, 0.1f))
+		{
 			prop(flowers[(int)(rnd() * 3) % 3], x, y, Shape::None, 0.f, 0.f, true, rnd() < 0.5f);
+			m_Objects.back().sway = 1.5f;
+		}
 	}
 	const char* bushes[] = { "bush", "bush_flower", "bush_flower2", "bush" };
 	for (int i = 0; i < 160; ++i)
 	{
-		const float x = 5.f + rnd() * (SIZE - 10), y = 5.f + rnd() * (SIZE - 10);
+		const float x = 5.f + rnd() * (m_Size - 10), y = 5.f + rnd() * (m_Size - 10);
 		if (Free(x, y, 0.4f))
 			prop(bushes[(int)(rnd() * 4) % 4], x, y, Shape::Circle, 0.35f, 0.f, false, false);
 	}
 	for (int i = 0; i < 70; ++i)
 	{
-		const float x = 5.f + rnd() * (SIZE - 10), y = 5.f + rnd() * (SIZE - 10);
+		const float x = 5.f + rnd() * (m_Size - 10), y = 5.f + rnd() * (m_Size - 10);
 		if (Free(x, y, 0.4f))
 			prop(rnd() < 0.5f ? "rock_a" : "rock_b", x, y, Shape::Circle, 0.32f, 0.f, false, false);
 	}
@@ -452,19 +521,15 @@ void World::Build(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2
 
 void World::BuildTextures(Renderer* renderer)
 {
-	std::vector<unsigned char> px((size_t)N * N * 4);
-	for (size_t i = 0; i < (size_t)N * N; ++i)
-		for (int c = 0; c < 4; ++c)
-			px[i * 4 + c] = (unsigned char)(std::min(1.f, m_Mask[c][i]) * 255.f + 0.5f);
-	m_MaskTex = renderer->CreateTexture(N, N, px.data(), false, true);
+	UploadMask(renderer);
 
-	std::vector<unsigned char> mp((size_t)SIZE * SIZE * 4);
-	for (int ty = 0; ty < SIZE; ++ty)
+	std::vector<unsigned char> mp((size_t)m_Size * m_Size * 4);
+	for (int ty = 0; ty < m_Size; ++ty)
 	{
-		for (int tx = 0; tx < SIZE; ++tx)
+		for (int tx = 0; tx < m_Size; ++tx)
 		{
 			const float cx = tx + 0.5f, cy = ty + 0.5f;
-			const size_t i = (size_t)ty * SIZE + tx;
+			const size_t i = (size_t)ty * m_Size + tx;
 			int r = 104, g = 156, b = 82;
 			if (m_TreeTiles[i]) { r = 64; g = 114; b = 72; }
 			const float water = Mask(3, cx, cy);
@@ -474,7 +539,7 @@ void World::BuildTextures(Renderer* renderer)
 			if (Mask(0, cx, cy) > 0.5f) { r = 206; g = 172; b = 120; }
 			if (Mask(1, cx, cy) > 0.5f) { r = 200; g = 194; b = 180; }
 			if (m_BuildingTiles[i]) { r = 186; g = 98; b = 82; }
-			const int d = std::min(std::min(tx, ty), std::min(SIZE - 1 - tx, SIZE - 1 - ty));
+			const int d = std::min(std::min(tx, ty), std::min(m_Size - 1 - tx, m_Size - 1 - ty));
 			const float shade = d < 10 ? 0.72f + 0.028f * d : 1.f;
 			mp[i * 4 + 0] = (unsigned char)(r * shade);
 			mp[i * 4 + 1] = (unsigned char)(g * shade);
@@ -482,5 +547,6 @@ void World::BuildTextures(Renderer* renderer)
 			mp[i * 4 + 3] = 255;
 		}
 	}
-	m_MiniTex = renderer->CreateTexture(SIZE, SIZE, mp.data(), false, true);
+	renderer->DeleteTexture(m_MiniTex);
+	m_MiniTex = renderer->CreateTexture(m_Size, m_Size, mp.data(), false, true);
 }

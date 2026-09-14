@@ -1,0 +1,1008 @@
+#include "stdafx.h"
+#include "FieldScene.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+// HUD, world-space labels and the modal windows of the hunting field.
+
+using namespace Ui;
+
+namespace
+{
+	const Color C_HP_TOP = Color::Rgb(246, 98, 96);
+	const Color C_HP_BOTTOM = Color::Rgb(186, 44, 62);
+	const Color C_EXP_TOP = Color::Rgb(255, 222, 120);
+	const Color C_EXP_BOTTOM = Color::Rgb(222, 150, 50);
+	const Color C_GOOD = Color::Rgb(130, 230, 130);
+
+	struct AttrInfo
+	{
+		const wchar_t* name;
+		const wchar_t* letter;
+		const wchar_t* desc;
+		Color color;
+	};
+
+	const AttrInfo ATTRS[ATTR_COUNT] = {
+		{ L"힘", L"힘", L"공격력이 크게 오릅니다", Color::Rgb(220, 92, 84) },
+		{ L"민첩", L"민", L"공격·이동 속도와 치명타 확률이 오릅니다", Color::Rgb(86, 176, 110) },
+		{ L"체력", L"체", L"최대 체력과 방어력이 오릅니다", Color::Rgb(90, 140, 220) },
+		{ L"행운", L"운", L"치명타 피해와 아이템 드롭률이 오릅니다", Color::Rgb(206, 150, 60) },
+	};
+
+	void MenuRect(const Renderer* r, int i, float top, float& x, float& y, float& w, float& h)
+	{
+		w = 320.f;
+		h = 52.f;
+		x = std::floor(r->Width() * 0.5f - w * 0.5f);
+		y = top + i * 64.f;
+	}
+
+	std::wstring Fmt(const wchar_t* fmt, double v)
+	{
+		wchar_t buf[64];
+		swprintf_s(buf, fmt, v);
+		return buf;
+	}
+
+	int CumulativeExp(int level, int exp)
+	{
+		int total = exp;
+		for (int l = 1; l < level; ++l)
+			total += ExpToNext(l);
+		return total;
+	}
+
+	void Dim(Renderer* r, float a)
+	{
+		r->DrawRect(0.f, 0.f, (float)r->Width(), (float)r->Height(), Color(0.02f, 0.02f, 0.05f, a));
+	}
+
+	PanelStyle WindowPanel()
+	{
+		PanelStyle s = DarkPanel();
+		s.radius = 20.f;
+		s.fillTop = Color(0.12f, 0.12f, 0.19f, 0.97f);
+		s.fillBottom = Color(0.07f, 0.07f, 0.12f, 0.98f);
+		s.border = Color(0.95f, 0.82f, 0.54f, 0.85f);
+		s.borderWidth = 2.f;
+		s.shadowSize = 22.f;
+		s.shadow = Color(0.f, 0.f, 0.f, 0.55f);
+		return s;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// windows: input
+// ---------------------------------------------------------------------------
+FieldScene::StatLayout FieldScene::ComputeStatLayout() const
+{
+	StatLayout L;
+	L.w = 940.f;
+	L.h = 560.f;
+	L.x = std::floor((m_R->Width() - L.w) * 0.5f);
+	L.y = std::floor((m_R->Height() - L.h) * 0.5f + (1.f - EaseOut(m_OverlayT / 0.25f)) * 20.f);
+	for (int a = 0; a < ATTR_COUNT; ++a)
+		L.rowY[a] = L.y + 150.f + a * 80.f;
+	L.btnSize = 36.f;
+	L.plusX = L.x + 34.f + 426.f - L.btnSize - 14.f;
+	L.minusX = L.plusX - L.btnSize - 10.f;
+	L.btnY = 18.f;
+	L.actionW = 150.f;
+	L.actionH = 46.f;
+	L.actionY = L.y + 478.f;
+	L.resetX = L.x + 34.f + 60.f;
+	L.applyX = L.resetX + L.actionW + 16.f;
+	L.closeSize = 36.f;
+	L.closeX = L.x + L.w - 54.f;
+	L.closeY = L.y + 20.f;
+	return L;
+}
+
+void FieldScene::ApplyStats()
+{
+	int spent = 0;
+	for (int a = 0; a < ATTR_COUNT; ++a)
+		spent += m_Pending[a];
+	if (spent <= 0)
+		return;
+	const int oldMax = m_P.Stats().maxHp;
+	for (int a = 0; a < ATTR_COUNT; ++a)
+	{
+		m_P.attr[a] += m_Pending[a];
+		m_Pending[a] = 0;
+	}
+	m_P.points -= spent;
+	m_P.hp += (float)(m_P.Stats().maxHp - oldMax);
+	m_StatsApplied = true;
+	m_Toasts.Push(L"능력치를 적용했습니다  (포인트 " + std::to_wstring(spent) + L" 사용)", C_GOOD);
+	Burst(m_Player.x, m_Player.y, 40.f, 20, C_GOOD, 3.f, 3.f);
+}
+
+void FieldScene::UpdateOverlay(float dt)
+{
+	(void)dt;
+	Input& in = m_Ctx.input;
+	const bool click = in.Pressed(Input::MouseLeft) && in.MouseInside();
+	const float mx = in.MouseX(), my = in.MouseY();
+	auto moveRow = [&](int count) {
+		if (in.Pressed(Input::Up))
+		{
+			m_MenuRow = (m_MenuRow + count - 1) % count;
+			m_RowAnim = 0.f;
+		}
+		if (in.Pressed(Input::Down))
+		{
+			m_MenuRow = (m_MenuRow + 1) % count;
+			m_RowAnim = 0.f;
+		}
+	};
+
+	if (m_Overlay == Overlay::Stats)
+	{
+		if (in.Pressed(Input::Stats) || in.Pressed(Input::Cancel))
+		{
+			m_Overlay = Overlay::None;
+			return;
+		}
+		moveRow(6);
+		int spent = 0;
+		for (int a = 0; a < ATTR_COUNT; ++a)
+			spent += m_Pending[a];
+		const int available = m_P.points - spent;
+		auto inc = [&](int a) {
+			if (m_P.points - spent > 0)
+			{
+				++m_Pending[a];
+				++spent;
+			}
+		};
+		auto dec = [&](int a) {
+			if (m_Pending[a] > 0)
+			{
+				--m_Pending[a];
+				--spent;
+			}
+		};
+		(void)available;
+		if (m_MenuRow < ATTR_COUNT)
+		{
+			if (in.Pressed(Input::Left)) dec(m_MenuRow);
+			if (in.Pressed(Input::Right) || in.Pressed(Input::Confirm)) inc(m_MenuRow);
+		}
+		else if (in.Pressed(Input::Confirm))
+		{
+			if (m_MenuRow == 4)
+				std::fill(std::begin(m_Pending), std::end(m_Pending), 0);
+			else
+				ApplyStats();
+		}
+
+		const StatLayout L = ComputeStatLayout();
+		for (int a = 0; a < ATTR_COUNT; ++a)
+		{
+			if (in.MouseMoved() && Hit(mx, my, L.x + 24.f, L.rowY[a], 440.f, 72.f))
+				m_MenuRow = a;
+			if (!click)
+				continue;
+			if (Hit(mx, my, L.minusX, L.rowY[a] + L.btnY, L.btnSize, L.btnSize)) dec(a);
+			if (Hit(mx, my, L.plusX, L.rowY[a] + L.btnY, L.btnSize, L.btnSize)) inc(a);
+		}
+		if (in.MouseMoved() && Hit(mx, my, L.resetX, L.actionY, L.actionW, L.actionH)) m_MenuRow = 4;
+		if (in.MouseMoved() && Hit(mx, my, L.applyX, L.actionY, L.actionW, L.actionH)) m_MenuRow = 5;
+		if (click)
+		{
+			if (Hit(mx, my, L.resetX, L.actionY, L.actionW, L.actionH))
+				std::fill(std::begin(m_Pending), std::end(m_Pending), 0);
+			if (Hit(mx, my, L.applyX, L.actionY, L.actionW, L.actionH))
+				ApplyStats();
+			if (Hit(mx, my, L.closeX, L.closeY, L.closeSize, L.closeSize))
+				m_Overlay = Overlay::None;
+		}
+		m_RowAnim += dt;
+		return;
+	}
+
+	if (m_Overlay == Overlay::Pause)
+	{
+		if (in.Pressed(Input::Cancel))
+		{
+			m_Overlay = Overlay::None;
+			return;
+		}
+		moveRow(3);
+		const float top = m_R->Height() * 0.5f - 60.f;
+		int chosen = in.Pressed(Input::Confirm) ? m_MenuRow : -1;
+		for (int i = 0; i < 3; ++i)
+		{
+			float x, y, w, h;
+			MenuRect(m_R, i, top, x, y, w, h);
+			if (in.MouseMoved() && Hit(mx, my, x, y, w, h))
+				m_MenuRow = i;
+			if (click && Hit(mx, my, x, y, w, h))
+				chosen = i;
+		}
+		if (chosen == 0)
+			m_Overlay = Overlay::None;
+		else if (chosen == 1)
+		{
+			const uint32_t next = m_Seed * 1664525u + 1013904223u;
+			Generate(next);
+			m_Overlay = Overlay::None;
+			m_Toasts.Push(L"새로운 뒷산이 생성되었습니다  (시드 " + std::to_wstring(next % 100000) + L")", Color::Rgb(130, 190, 255));
+		}
+		else if (chosen == 2)
+			m_Request = SceneId::Title;
+		m_RowAnim += dt;
+		return;
+	}
+
+	if (m_Overlay == Overlay::Result)
+	{
+		if (m_OverlayT < 0.9f)
+			return;
+		if (in.Pressed(Input::Left) || in.Pressed(Input::Up)) m_MenuRow = 0;
+		if (in.Pressed(Input::Right) || in.Pressed(Input::Down)) m_MenuRow = 1;
+		const float pw = 780.f, ph = 580.f;
+		const float px = std::floor((m_R->Width() - pw) * 0.5f), py = std::floor((m_R->Height() - ph) * 0.5f);
+		int chosen = in.Pressed(Input::Confirm) ? m_MenuRow : -1;
+		for (int i = 0; i < 2; ++i)
+		{
+			const float bx = px + pw * 0.5f - 330.f + i * 340.f, by = py + ph - 80.f;
+			if (in.MouseMoved() && Hit(mx, my, bx, by, 320.f, 52.f))
+				m_MenuRow = i;
+			if (click && Hit(mx, my, bx, by, 320.f, 52.f))
+				chosen = i;
+		}
+		if (chosen == 0)
+			m_Overlay = Overlay::None;
+		else if (chosen == 1)
+			m_Request = SceneId::Title;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// world-space UI
+// ---------------------------------------------------------------------------
+void FieldScene::DrawWorldUi()
+{
+	Font& tiny = m_Ctx.tiny;
+	for (const Monster& m : m_Monsters)
+	{
+		if (m.state == MState::Dead || m.state == MState::Dying)
+			continue;
+		const MonsterDef& def = *m.def;
+		float sx, sy;
+		ToScreen(m.x, m.y, sx, sy);
+		if (sx < -100.f || sy < -100.f || sx > m_R->Width() + 100.f || sy > m_R->Height() + 200.f)
+			continue;
+		const float top = sy - def.hpBarHeight * def.scale - m.z;
+		const float nearPlayer = std::hypot(m.x - m_Player.x, m.y - m_Player.y);
+		const bool show = m.hpShow > 0.f || m.hp < def.hp || (def.elite && nearPlayer < 12.f);
+		if (show && m.spawnFx <= 0.f)
+		{
+			const float a = def.elite ? 1.f : Clamp01(m.hpShow / 0.5f + (m.hp < def.hp ? 0.6f : 0.f));
+			const float w = def.elite ? 120.f : 54.f, h = def.elite ? 12.f : 8.f;
+			Bar(m_R, std::floor(sx - w * 0.5f), std::floor(top - 14.f), w, h, m.hp / def.hp,
+				def.elite ? Color::Rgb(250, 120, 200) : C_HP_TOP, def.elite ? Color::Rgb(170, 60, 150) : C_HP_BOTTOM, a, m.hpTrail);
+			if (def.elite || m.hpShow > 0.f)
+			{
+				const std::wstring label = L"Lv." + std::to_wstring(def.level) + L" " + def.name;
+				const float tw = tiny.Measure(label);
+				TextOutlined(tiny, label, std::floor(sx - tw * 0.5f), std::floor(top - 36.f),
+					Fade(def.elite ? C_EXP_TOP : INK, a), Fade(Color(0.08f, 0.06f, 0.1f), 0.85f * a), 1.5f);
+			}
+		}
+		if (m.alertT >= 0.f && m.alertT < 0.8f)
+		{
+			const float pop = EaseOutBack(m.alertT / 0.25f);
+			const float a = Clamp01((0.8f - m.alertT) / 0.25f);
+			TextOutlined(m_Ctx.title, L"!", std::floor(sx - 8.f), std::floor(top - 100.f - pop * 8.f),
+				Fade(Color::Rgb(255, 214, 80), a), Fade(Color::Rgb(120, 30, 20), a), 2.5f);
+		}
+	}
+
+	for (const FloatText& t : m_Texts)
+	{
+		float sx, sy;
+		ToScreen(t.x, t.y, sx, sy);
+		const float k = t.t / t.life;
+		const float a = 1.f - Clamp01((k - 0.65f) / 0.35f);
+		const float rise = EaseOut(k) * (t.style == 2 ? 36.f : 48.f);
+		Font& f = t.style == 1 ? m_Ctx.title : (t.style == 2 ? m_Ctx.smallBold : m_Ctx.number);
+		const float tw = f.Measure(t.text);
+		float y = sy - t.z - rise;
+		if (t.style == 1)
+			y -= (1.f - EaseOutBack(t.t / 0.18f)) * 16.f;
+		TextOutlined(f, t.text, std::floor(sx - tw * 0.5f), std::floor(y), Fade(t.color, a),
+			Fade(Color(0.12f, 0.04f, 0.06f), 0.9f * a), t.style == 1 ? 3.f : 2.f);
+	}
+
+	float psx, psy;
+	ToScreen(m_Player.x, m_Player.y, psx, psy);
+	if (m_ExpPopupValue > 0)
+	{
+		const std::wstring s = L"+" + std::to_wstring(m_ExpPopupValue) + L" EXP";
+		const float a = Clamp01(m_ExpPopup / 0.4f);
+		const float tw = m_Ctx.smallBold.Measure(s);
+		TextOutlined(m_Ctx.smallBold, s, std::floor(psx - tw * 0.5f), std::floor(psy - 132.f - (1.3f - m_ExpPopup) * 10.f),
+			Fade(Color::Rgb(186, 250, 130), a), Fade(Color(0.05f, 0.15f, 0.05f), 0.9f * a), 2.f);
+	}
+
+	auto prompt = [&](float wx, float wy, const std::wstring& label) {
+		float sx, sy;
+		ToScreen(wx, wy, sx, sy);
+		const float kw = m_Ctx.smallBold.Measure(L"SPACE") + 18.f;
+		const float w = kw + m_Ctx.small.Measure(label) + 30.f;
+		PanelStyle pill = DarkPanel();
+		pill.radius = 17.f;
+		const float x = std::floor(sx - w * 0.5f), y = std::floor(sy - 96.f);
+		m_R->DrawPanel(x, y, w, 34.f, pill);
+		Keycap(m_Ctx, L"SPACE", x + 6.f, y + 4.f, 1.f);
+		m_Ctx.small.Draw(label, x + kw + 16.f, TextTop(m_Ctx.small, y, 34.f), INK);
+	};
+	if (m_Overlay == Overlay::None && m_Player.deadT < 0.f)
+	{
+		const int c = NearestChest();
+		if (c >= 0)
+			prompt(m_Chests[c].x, m_Chests[c].y, L"보물상자 열기");
+		else if (NearGate())
+			prompt(m_Layout.gate.x, m_Layout.gate.y, L"마을로 돌아가기");
+	}
+}
+
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+void FieldScene::DrawHud()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width(), H = (float)r->Height();
+
+	PanelStyle warm;
+	warm.radius = 0.f;
+	warm.fillTop = Color(1.f, 0.80f, 0.52f, 0.12f);
+	warm.fillBottom = Color(1.f, 0.85f, 0.65f, 0.f);
+	warm.shadow.a = 0.f;
+	r->DrawPanel(0.f, 0.f, W, H * 0.6f, warm);
+	PanelStyle vig;
+	vig.radius = 260.f;
+	vig.fillTop = vig.fillBottom = Color(0.f, 0.f, 0.f, 0.f);
+	vig.shadow = Color(0.06f, 0.03f, 0.08f, 0.5f);
+	vig.shadowSize = 230.f;
+	vig.shadowOffsetY = 0.f;
+	vig.inverseShadow = true;
+	r->DrawPanel(W * 0.12f, H * 0.14f, W * 0.76f, H * 0.72f, vig);
+
+	const DerivedStats st = m_P.Stats();
+	const float hpFrac = m_P.hp / std::max(1, st.maxHp);
+	const float danger = std::max(m_HurtVignette, hpFrac < 0.3f && m_Player.deadT < 0.f ? (0.45f + 0.25f * std::sin(m_Ctx.time * 6.f)) : 0.f);
+	if (danger > 0.f)
+	{
+		PanelStyle red = vig;
+		red.shadow = Color(0.75f, 0.05f, 0.08f, 0.6f * danger);
+		red.shadowSize = 160.f;
+		r->DrawPanel(W * 0.08f, H * 0.1f, W * 0.84f, H * 0.8f, red);
+	}
+
+	if (m_Overlay == Overlay::Result)
+	{
+		DrawResult();
+		return;
+	}
+
+	DrawPlayerPanel();
+	float y = 128.f;
+	if (m_P.points > 0)
+	{
+		const float pulse = 0.6f + 0.4f * std::sin(m_Ctx.time * 5.f);
+		const std::wstring label = L"스탯 포인트 " + std::to_wstring(m_P.points) + L"  분배하기";
+		const float w = m_Ctx.smallBold.Measure(label) + 76.f;
+		PanelStyle pill;
+		pill.radius = 17.f;
+		pill.fillTop = Color::Rgb(255, 224, 140, 0.95f);
+		pill.fillBottom = Color::Rgb(232, 170, 70, 0.95f);
+		pill.border = Color(1.f, 0.97f, 0.85f, pulse);
+		pill.borderWidth = 2.f;
+		pill.shadow = Color(1.f, 0.7f, 0.2f, 0.35f * pulse);
+		pill.shadowSize = 10.f;
+		pill.shadowOffsetY = 0.f;
+		r->DrawPanel(20.f, y, w, 34.f, pill);
+		m_Ctx.smallBold.Draw(label, 36.f, TextTop(m_Ctx.smallBold, y, 34.f), Color::Rgb(70, 40, 16));
+		Keycap(m_Ctx, L"C", 20.f + w - 40.f, y + 4.f, 1.f);
+		y += 46.f;
+	}
+	DrawObjectives(y);
+	DrawMinimap();
+	m_Toasts.Draw(m_Ctx, W - 34.f, 196.f);
+	DrawQuickBar();
+	DrawBanner();
+
+	if (m_Overlay == Overlay::None)
+	{
+		const std::wstring hint = L"WASD 이동   J·클릭 공격   Q 물약   SPACE 상호작용   C 캐릭터   ESC 메뉴";
+		const float hw = m_Ctx.tiny.Measure(hint) + 28.f;
+		PanelStyle pill = DarkPanel();
+		pill.radius = 13.f;
+		pill.shadowSize = 4.f;
+		r->DrawPanel(W - hw - 24.f, H - 50.f, hw, 26.f, pill, 0.85f);
+		m_Ctx.tiny.Draw(hint, W - hw - 10.f, TextTop(m_Ctx.tiny, H - 50.f, 26.f), Fade(INK, 0.9f));
+	}
+
+	DrawDeath();
+	if (m_Overlay == Overlay::Stats)
+		DrawStatWindow();
+	else if (m_Overlay == Overlay::Pause)
+		DrawPauseMenu();
+}
+
+void FieldScene::DrawPlayerPanel()
+{
+	Renderer* r = m_R;
+	const DerivedStats st = m_P.Stats();
+	const float x = 20.f, y = 18.f, w = 380.f, h = 100.f;
+	r->DrawPanel(x, y, w, h, DarkPanel());
+
+	PanelStyle frame;
+	frame.radius = 36.f;
+	frame.fillTop = Color::Rgb(120, 160, 220);
+	frame.fillBottom = Color::Rgb(56, 84, 140);
+	frame.border = Color(1.f, 0.9f, 0.7f, 0.9f);
+	frame.borderWidth = 2.f;
+	frame.shadowSize = 4.f;
+	r->DrawPanel(x + 12.f, y + 12.f, 72.f, 72.f, frame);
+	if (const Sprite* s = m_PlayerFrames[0][0])
+	{
+		const float crop = 0.5f, sc = std::min(1.1f, 64.f / s->w);
+		r->DrawSprite(*s->tex, std::floor(x + 48.f - s->w * sc * 0.5f), y + 16.f, s->w * sc, s->h * crop * sc,
+			s->u0, s->v0, s->u1, s->v0 + (s->v1 - s->v0) * crop, Color(1.f, 1.f, 1.f, 1.f));
+	}
+	PanelStyle badge;
+	badge.radius = 11.f;
+	badge.fillTop = Color::Rgb(255, 228, 150);
+	badge.fillBottom = Color::Rgb(226, 162, 62);
+	badge.border = Color::Rgb(120, 70, 20);
+	badge.borderWidth = 1.5f;
+	badge.shadowSize = 3.f;
+	const std::wstring lv = L"Lv." + std::to_wstring(m_P.level);
+	const float bw = m_Ctx.smallBold.Measure(lv) + 18.f;
+	r->DrawPanel(std::floor(x + 48.f - bw * 0.5f), y + 72.f, bw, 24.f, badge);
+	m_Ctx.smallBold.Draw(lv, std::floor(x + 48.f - bw * 0.5f) + 9.f, TextTop(m_Ctx.smallBold, y + 72.f, 24.f), Color::Rgb(70, 40, 16));
+
+	m_Ctx.textBold.Draw(L"햇살마을 새내기", x + 100.f, y + 8.f, INK);
+	const std::wstring atk = L"공격력 " + std::to_wstring(st.attack);
+	m_Ctx.small.Draw(atk, x + w - 16.f - m_Ctx.small.Measure(atk), y + 12.f, Color(0.8f, 0.8f, 0.82f));
+
+	const float bx = x + 100.f, bwid = w - 116.f;
+	Bar(r, bx, y + 44.f, bwid, 22.f, m_P.hp / std::max(1, st.maxHp), C_HP_TOP, C_HP_BOTTOM, 1.f, m_Player.hpTrail);
+	const std::wstring hp = std::to_wstring((int)std::ceil(m_P.hp)) + L" / " + std::to_wstring(st.maxHp);
+	TextOutlined(m_Ctx.tiny, hp, std::floor(bx + bwid * 0.5f - m_Ctx.tiny.Measure(hp) * 0.5f), TextTop(m_Ctx.tiny, y + 44.f, 22.f),
+		INK, Color(0.2f, 0.05f, 0.08f, 0.9f), 1.5f);
+	const float need = (float)ExpToNext(m_P.level);
+	Bar(r, bx, y + 72.f, bwid, 16.f, m_P.exp / need, C_EXP_TOP, C_EXP_BOTTOM);
+	const std::wstring ex = L"EXP " + std::to_wstring(m_P.exp) + L" / " + std::to_wstring((int)need);
+	TextOutlined(m_Ctx.tiny, ex, std::floor(bx + bwid * 0.5f - m_Ctx.tiny.Measure(ex) * 0.5f), TextTop(m_Ctx.tiny, y + 72.f, 16.f),
+		INK, Color(0.25f, 0.14f, 0.02f, 0.9f), 1.5f);
+}
+
+void FieldScene::DrawObjectives(float top)
+{
+	struct Line { std::wstring text; std::wstring sub; bool done; bool bonus; };
+	std::vector<Line> lines;
+	const bool goalLevel = m_P.level >= m_GoalLevel;
+	lines.push_back({ L"몬스터를 사냥해 Lv." + std::to_wstring(m_GoalLevel) + L" 달성",
+		L"현재 Lv." + std::to_wstring(m_P.level), goalLevel, false });
+	lines.push_back({ L"스탯 포인트 분배하기  (C)",
+		m_P.points > 0 ? L"남은 포인트 " + std::to_wstring(m_P.points) : (goalLevel ? L"" : L"레벨이 오르면 포인트를 얻습니다"),
+		m_Cleared || (goalLevel && m_P.points == 0 && m_StatsApplied), false });
+	lines.push_back({ L"보물상자 찾기  (" + std::to_wstring(m_ChestsOpened) + L"/" + std::to_wstring(m_Chests.size()) + L")",
+		L"", m_ChestsOpened >= (int)m_Chests.size(), true });
+
+	const float x = 20.f, w = 380.f;
+	float h = 58.f;
+	for (const Line& l : lines)
+		h += l.sub.empty() ? 30.f : 50.f;
+	h += 16.f;
+	m_R->DrawPanel(x, top, w, h, DarkPanel());
+
+	PanelStyle chip;
+	chip.radius = 9.f;
+	chip.fillTop = Color::Rgb(250, 214, 132);
+	chip.fillBottom = Color::Rgb(226, 170, 84);
+	chip.shadow.a = 0.f;
+	const std::wstring tag = L"레벨 1";
+	const float cw = m_Ctx.smallBold.Measure(tag) + 18.f;
+	m_R->DrawPanel(x + 16.f, top + 15.f, cw, 24.f, chip);
+	m_Ctx.smallBold.Draw(tag, x + 25.f, TextTop(m_Ctx.smallBold, top + 15.f, 24.f), Color::Rgb(70, 44, 22));
+	m_Ctx.smallBold.Draw(L"뒷산 사냥터", x + 26.f + cw, TextTop(m_Ctx.smallBold, top + 15.f, 24.f), INK);
+
+	float ly = top + 52.f;
+	for (size_t i = 0; i < lines.size(); ++i)
+	{
+		const Line& l = lines[i];
+		PanelStyle cb;
+		cb.radius = 4.f;
+		cb.fillTop = cb.fillBottom = l.done ? Color::Rgb(240, 196, 108) : Color(1.f, 1.f, 1.f, 0.04f);
+		cb.border = l.done ? Color::Rgb(255, 232, 170) : Color(1.f, 1.f, 1.f, l.bonus ? 0.3f : 0.55f);
+		cb.borderWidth = 1.5f;
+		cb.shadow.a = 0.f;
+		m_R->DrawPanel(x + 20.f, ly + 4.f, 16.f, 16.f, cb);
+		const Color tc = l.done ? Color(0.68f, 0.70f, 0.74f) : (l.bonus ? Color(0.8f, 0.8f, 0.82f) : INK);
+		m_Ctx.small.Draw(l.text, x + 46.f, TextTop(m_Ctx.small, ly, 24.f), tc);
+		if (!l.sub.empty())
+		{
+			if (i == 0 && !goalLevel)
+			{
+				const float goal = (float)CumulativeExp(m_GoalLevel, 0);
+				Bar(m_R, x + 46.f, ly + 30.f, 170.f, 10.f, CumulativeExp(m_P.level, m_P.exp) / goal, C_EXP_TOP, C_EXP_BOTTOM);
+				m_Ctx.tiny.Draw(l.sub, x + 228.f, ly + 24.f, Color(0.8f, 0.8f, 0.82f));
+			}
+			else
+				m_Ctx.tiny.Draw(l.sub, x + 46.f, ly + 25.f, m_P.points > 0 && i == 1 ? C_EXP_TOP : Color(0.75f, 0.75f, 0.78f));
+			ly += 50.f;
+		}
+		else
+			ly += 30.f;
+	}
+}
+
+void FieldScene::DrawMinimap()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width();
+	const float mw = 250.f, mh = 125.f;
+	const float mx = W - mw - 34.f, my = 30.f;
+	r->DrawPanel(mx - 14.f, my - 12.f, mw + 28.f, mh + 48.f, DarkPanel());
+	const float xy[8] = { mx + mw * 0.5f, my, mx + mw, my + mh * 0.5f, mx + mw * 0.5f, my + mh, mx, my + mh * 0.5f };
+	const float uv[8] = { 0.f, 0.f, 1.f, 0.f, 1.f, 1.f, 0.f, 1.f };
+	r->DrawQuad(m_World.MinimapTexture(), xy, uv, Color(1.f, 1.f, 1.f, 0.96f));
+
+	const float S = (float)m_World.Size();
+	auto dot = [&](float wx, float wy, float size, const Color& c) {
+		const float px = mx + mw * 0.5f + (wx - wy) / S * mw * 0.5f;
+		const float py = my + (wx + wy) / S * mh * 0.5f;
+		r->DrawSprite(m_Ctx.dot, px - size - 1.2f, py - size - 1.2f, (size + 1.2f) * 2.f, (size + 1.2f) * 2.f, 0, 0, 1, 1, Color(0.1f, 0.08f, 0.12f, 0.85f));
+		r->DrawSprite(m_Ctx.dot, px - size, py - size, size * 2.f, size * 2.f, 0, 0, 1, 1, c);
+	};
+	dot(m_Layout.gate.x, m_Layout.gate.y, 3.5f, Color::Rgb(130, 200, 255));
+	for (const Chest& c : m_Chests)
+		dot(c.x, c.y, c.opened ? 2.2f : 3.4f, c.opened ? Color(0.6f, 0.6f, 0.6f) : GOLD);
+	for (const Monster& m : m_Monsters)
+	{
+		if (m.state == MState::Dead || m.state == MState::Dying)
+			continue;
+		if (m.def->elite)
+			dot(m.x, m.y, 4.f + std::sin(m_Ctx.time * 4.f), Color::Rgb(240, 110, 220));
+		else if (std::hypot(m.x - m_Player.x, m.y - m_Player.y) < 20.f)
+			dot(m.x, m.y, 1.8f, Color::Rgb(240, 90, 80));
+	}
+	dot(m_Player.x, m_Player.y, 4.f, Color(1.f, 1.f, 1.f, 1.f));
+	const std::wstring label = L"뒷산 사냥터";
+	m_Ctx.smallBold.Draw(label, mx + mw * 0.5f - m_Ctx.smallBold.Measure(label) * 0.5f, my + mh + 6.f, Fade(GOLD, 0.95f));
+}
+
+void FieldScene::DrawQuickBar()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width(), H = (float)r->Height();
+	const float size = 62.f, gap = 14.f;
+	const float x0 = std::floor(W * 0.5f - (size * 3 + gap * 2) * 0.5f), y = H - 96.f;
+
+	struct Slot { const Sprite* icon; const wchar_t* key; std::wstring count; float cooldown; bool active; int badge; };
+	const Slot slots[3] = {
+		{ m_Ctx.atlas.Find("icon_sword"), L"J", L"", m_Player.attackT >= 0.f ? 1.f - m_Player.attackT / m_Player.attackDur : 0.f, m_Player.attackT >= 0.f, 0 },
+		{ m_Ctx.atlas.Find("item_potion"), L"Q", std::to_wstring(m_P.Count("potion")), m_Player.potionCd, false, 0 },
+		{ m_Ctx.atlas.Find("heart"), L"C", L"", 0.f, false, m_P.points },
+	};
+	for (int i = 0; i < 3; ++i)
+	{
+		const Slot& s = slots[i];
+		const float x = x0 + i * (size + gap);
+		PanelStyle st = DarkPanel();
+		st.radius = 14.f;
+		if (s.active)
+			st.border = Color(1.f, 0.9f, 0.6f, 0.95f);
+		r->DrawPanel(x, y, size, size, st);
+		if (s.icon)
+		{
+			const float sc = std::min(1.f, 44.f / std::max(s.icon->w, s.icon->h));
+			m_Ctx.atlas.Draw(r, s.icon, x + size * 0.5f, y + size * 0.5f + (s.icon->ay - s.icon->h * 0.5f) * sc,
+				Color(1.f, 1.f, 1.f, i == 1 && m_P.Count("potion") == 0 ? 0.35f : 1.f), false, sc);
+		}
+		if (s.cooldown > 0.f)
+		{
+			const float c = Clamp01(s.cooldown);
+			r->DrawRect(x + 3.f, y + 3.f + (size - 6.f) * (1.f - c), size - 6.f, (size - 6.f) * c, Color(0.f, 0.f, 0.05f, 0.5f));
+		}
+		if (!s.count.empty())
+			TextOutlined(m_Ctx.smallBold, s.count, x + size - 8.f - m_Ctx.smallBold.Measure(s.count), y + size - 26.f, INK, Color(0, 0, 0, 0.9f), 1.5f);
+		Keycap(m_Ctx, s.key, x - 6.f, y - 10.f, 1.f);
+		if (s.badge > 0)
+		{
+			PanelStyle b;
+			b.radius = 10.f;
+			b.fillTop = b.fillBottom = Color::Rgb(230, 70, 70);
+			b.border = Color(1.f, 1.f, 1.f, 0.9f);
+			b.borderWidth = 1.5f;
+			b.shadowSize = 2.f;
+			r->DrawPanel(x + size - 14.f, y - 8.f, 22.f, 20.f, b);
+			const std::wstring n = std::to_wstring(s.badge);
+			m_Ctx.tiny.Draw(n, x + size - 3.f - m_Ctx.tiny.Measure(n) * 0.5f, TextTop(m_Ctx.tiny, y - 8.f, 20.f), INK);
+		}
+	}
+
+	// thin full-width experience strip
+	const float need = (float)ExpToNext(m_P.level);
+	r->DrawRect(0.f, H - 7.f, W, 7.f, Color(0.02f, 0.02f, 0.05f, 0.75f));
+	PanelStyle fill;
+	fill.radius = 0.f;
+	fill.fillTop = C_EXP_TOP;
+	fill.fillBottom = C_EXP_BOTTOM;
+	fill.shadow.a = 0.f;
+	r->DrawPanel(0.f, H - 6.f, W * Clamp01(m_P.exp / need), 5.f, fill);
+}
+
+void FieldScene::DrawBanner()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width();
+	if (m_AreaTitleT < 4.5f)
+	{
+		const float a = Clamp01(m_AreaTitleT / 0.8f) * Clamp01((4.5f - m_AreaTitleT) / 1.f);
+		const float y = 150.f - (1.f - EaseOut(m_AreaTitleT / 1.2f)) * 12.f;
+		const std::wstring small = L"레벨 1";
+		const std::wstring big = L"뒷산 사냥터";
+		m_Ctx.smallBold.Draw(small, W * 0.5f - m_Ctx.smallBold.Measure(small) * 0.5f, y - 30.f, Fade(GOLD, a));
+		TextOutlined(m_Ctx.title, big, std::floor(W * 0.5f - m_Ctx.title.Measure(big) * 0.5f), y, Fade(Color(1.f, 0.97f, 0.9f), a),
+			Fade(Color(0.1f, 0.06f, 0.1f), 0.5f * a), 2.5f);
+		const std::wstring sub = L"몬스터 " + std::to_wstring(m_Monsters.size()) + L"마리 · 보물상자 " + std::to_wstring(m_Chests.size()) +
+			L"개 · 맵 시드 " + std::to_wstring(m_Seed % 100000);
+		m_Ctx.small.Draw(sub, W * 0.5f - m_Ctx.small.Measure(sub) * 0.5f, y + 70.f, Fade(Color(1.f, 0.94f, 0.82f), a));
+	}
+	if (m_LevelBannerT >= 0.f && m_LevelBannerT < 2.8f)
+	{
+		const float t = m_LevelBannerT;
+		const float a = Clamp01(t / 0.15f) * Clamp01((2.8f - t) / 0.6f);
+		const float pop = EaseOutBack(t / 0.35f);
+		const std::wstring big = L"LEVEL UP!";
+		const float y = 196.f - pop * 14.f;
+		FxParams glow;
+		glow.type = FxType::Glow;
+		glow.cx = W * 0.5f;
+		glow.cy = y + 44.f;
+		glow.rx = 260.f;
+		glow.ry = 70.f;
+		glow.color = Color(1.f, 0.8f, 0.35f, 0.5f * a);
+		glow.color2 = glow.color;
+		r->DrawFx(glow);
+		TextOutlined(m_Ctx.huge, big, std::floor(W * 0.5f - m_Ctx.huge.Measure(big) * 0.5f), y, Fade(Color::Rgb(255, 226, 120), a),
+			Fade(Color::Rgb(110, 50, 10), a), 3.f);
+		const std::wstring sub = L"Lv." + std::to_wstring(m_P.level) + L" 달성  ·  체력 회복  ·  스탯 포인트 +3";
+		TextOutlined(m_Ctx.textBold, sub, std::floor(W * 0.5f - m_Ctx.textBold.Measure(sub) * 0.5f), y + 104.f, Fade(INK, a),
+			Fade(Color(0.1f, 0.05f, 0.02f), 0.8f * a), 2.f);
+	}
+}
+
+void FieldScene::DrawDeath()
+{
+	if (m_Player.deadT < 0.f)
+		return;
+	Renderer* r = m_R;
+	const float W = (float)r->Width(), H = (float)r->Height();
+	const float a = Clamp01(m_Player.deadT / 0.8f) * Clamp01((2.8f - m_Player.deadT) / 0.4f);
+	r->DrawRect(0.f, 0.f, W, H, Color(0.15f, 0.02f, 0.04f, 0.55f * a));
+	const std::wstring t = L"쓰러졌습니다…";
+	TextOutlined(m_Ctx.title, t, std::floor(W * 0.5f - m_Ctx.title.Measure(t) * 0.5f), H * 0.4f, Fade(INK, a), Fade(Color(0.2f, 0, 0), a), 2.f);
+	const std::wstring s = L"잠시 후 캠프에서 깨어납니다";
+	m_Ctx.small.Draw(s, W * 0.5f - m_Ctx.small.Measure(s) * 0.5f, H * 0.4f + 70.f, Fade(Color(1.f, 0.85f, 0.85f), a));
+}
+
+// ---------------------------------------------------------------------------
+// windows
+// ---------------------------------------------------------------------------
+void FieldScene::DrawStatWindow()
+{
+	Renderer* r = m_R;
+	const float in = EaseOut(m_OverlayT / 0.25f);
+	Dim(r, 0.55f * in);
+	const StatLayout L = ComputeStatLayout();
+	r->DrawPanel(L.x, L.y, L.w, L.h, WindowPanel(), in);
+
+	int spent = 0;
+	for (int a = 0; a < ATTR_COUNT; ++a)
+		spent += m_Pending[a];
+	const int available = m_P.points - spent;
+	int preview[ATTR_COUNT];
+	for (int a = 0; a < ATTR_COUNT; ++a)
+		preview[a] = m_P.attr[a] + m_Pending[a];
+	const DerivedStats now = m_P.Stats();
+	const DerivedStats next = ComputeDerived(m_P.level, preview);
+
+	// header
+	const float x0 = L.x + 34.f;
+	m_Ctx.title.Draw(L"캐릭터", x0, L.y + 18.f, Fade(INK, in));
+	const std::wstring lv = L"Lv." + std::to_wstring(m_P.level);
+	m_Ctx.title.Draw(lv, x0 + m_Ctx.title.Measure(L"캐릭터") + 16.f, L.y + 18.f, Fade(GOLD, in));
+	const float need = (float)ExpToNext(m_P.level);
+	Bar(r, x0 + 260.f, L.y + 44.f, 330.f, 16.f, m_P.exp / need, C_EXP_TOP, C_EXP_BOTTOM, in);
+	const std::wstring ex = L"EXP " + std::to_wstring(m_P.exp) + L" / " + std::to_wstring((int)need);
+	m_Ctx.tiny.Draw(ex, x0 + 604.f, L.y + 42.f, Fade(Color(0.85f, 0.85f, 0.88f), in));
+	Keycap(m_Ctx, L"C", L.closeX - 36.f, L.closeY + 5.f, in);
+	const bool hoverClose = m_Ctx.input.MouseInside() && Hit(m_Ctx.input.MouseX(), m_Ctx.input.MouseY(), L.closeX, L.closeY, L.closeSize, L.closeSize);
+	PanelStyle xs;
+	xs.radius = 10.f;
+	xs.fillTop = xs.fillBottom = hoverClose ? Color(0.9f, 0.35f, 0.35f, 0.95f) : Color(1.f, 1.f, 1.f, 0.08f);
+	xs.border = Color(1.f, 1.f, 1.f, 0.3f);
+	xs.borderWidth = 1.f;
+	xs.shadow.a = 0.f;
+	r->DrawPanel(L.closeX, L.closeY, L.closeSize, L.closeSize, xs, in);
+	m_Ctx.textBold.Draw(L"×", L.closeX + 11.f, TextTop(m_Ctx.textBold, L.closeY, L.closeSize), Fade(INK, in));
+	r->DrawRect(L.x + 24.f, L.y + 96.f, L.w - 48.f, 1.f, Color(1.f, 0.9f, 0.7f, 0.18f * in));
+
+	// left: attributes
+	m_Ctx.smallBold.Draw(L"능력치", x0, L.y + 112.f, Fade(GOLD, in));
+	const std::wstring pts = L"남은 포인트";
+	const std::wstring ptsN = std::to_wstring(available);
+	const float ptsRight = x0 + 426.f;
+	m_Ctx.textBold.Draw(ptsN, ptsRight - m_Ctx.textBold.Measure(ptsN), L.y + 106.f, Fade(available > 0 ? C_EXP_TOP : Color(0.7f, 0.7f, 0.72f), in));
+	m_Ctx.small.Draw(pts, ptsRight - m_Ctx.textBold.Measure(ptsN) - 10.f - m_Ctx.small.Measure(pts), L.y + 110.f, Fade(Color(0.85f, 0.85f, 0.88f), in));
+
+	for (int a = 0; a < ATTR_COUNT; ++a)
+	{
+		const float ry = L.rowY[a];
+		const bool sel = m_MenuRow == a;
+		PanelStyle row;
+		row.radius = 14.f;
+		row.fillTop = sel ? Color(1.f, 0.9f, 0.6f, 0.14f) : Color(1.f, 1.f, 1.f, 0.05f);
+		row.fillBottom = sel ? Color(1.f, 0.9f, 0.6f, 0.08f) : Color(1.f, 1.f, 1.f, 0.03f);
+		row.border = sel ? Color(1.f, 0.85f, 0.5f, 0.8f) : Color(1.f, 1.f, 1.f, 0.08f);
+		row.borderWidth = sel ? 2.f : 1.f;
+		row.shadow.a = 0.f;
+		r->DrawPanel(L.x + 24.f, ry, 446.f, 72.f, row, in);
+
+		const AttrInfo& info = ATTRS[a];
+		PanelStyle chip;
+		chip.radius = 21.f;
+		chip.fillTop = Lighten(info.color, 0.2f);
+		chip.fillBottom = Darken(info.color, 0.15f);
+		chip.border = Color(1.f, 1.f, 1.f, 0.4f);
+		chip.borderWidth = 1.5f;
+		chip.shadowSize = 3.f;
+		r->DrawPanel(x0, ry + 15.f, 42.f, 42.f, chip, in);
+		m_Ctx.textBold.Draw(info.letter, x0 + 21.f - m_Ctx.textBold.Measure(info.letter) * 0.5f, TextTop(m_Ctx.textBold, ry + 15.f, 42.f), Fade(INK, in));
+		m_Ctx.textBold.Draw(info.name, x0 + 56.f, ry + 8.f, Fade(INK, in));
+		m_Ctx.tiny.Draw(info.desc, x0 + 56.f, ry + 42.f, Fade(Color(0.72f, 0.72f, 0.76f), in));
+
+		const std::wstring val = std::to_wstring(m_P.attr[a]);
+		const float vx = x0 + 150.f;
+		m_Ctx.number.Draw(val, vx + 60.f - m_Ctx.number.Measure(val), ry + 6.f, Fade(INK, in));
+		if (m_Pending[a] > 0)
+			m_Ctx.smallBold.Draw(L"+" + std::to_wstring(m_Pending[a]), vx + 66.f, ry + 12.f, Fade(C_GOOD, in));
+
+		const bool canDec = m_Pending[a] > 0, canInc = available > 0;
+		const float by = ry + L.btnY;
+		auto smallBtn = [&](float bx, const wchar_t* label, bool enabled) {
+			const bool hover = enabled && m_Ctx.input.MouseInside() && Hit(m_Ctx.input.MouseX(), m_Ctx.input.MouseY(), bx, by, L.btnSize, L.btnSize);
+			PanelStyle b;
+			b.radius = 9.f;
+			b.fillTop = enabled ? (hover ? Color::Rgb(255, 234, 170) : Color(1.f, 1.f, 1.f, 0.14f)) : Color(1.f, 1.f, 1.f, 0.04f);
+			b.fillBottom = enabled ? (hover ? Color::Rgb(236, 180, 90) : Color(1.f, 1.f, 1.f, 0.08f)) : Color(1.f, 1.f, 1.f, 0.03f);
+			b.border = Color(1.f, 1.f, 1.f, enabled ? 0.35f : 0.1f);
+			b.borderWidth = 1.f;
+			b.shadow.a = 0.f;
+			r->DrawPanel(bx, by, L.btnSize, L.btnSize, b, in);
+			m_Ctx.textBold.Draw(label, bx + L.btnSize * 0.5f - m_Ctx.textBold.Measure(label) * 0.5f, TextTop(m_Ctx.textBold, by, L.btnSize),
+				Fade(hover ? Color::Rgb(60, 36, 16) : (enabled ? INK : Color(0.45f, 0.45f, 0.5f)), in));
+		};
+		smallBtn(L.minusX, L"−", canDec);
+		smallBtn(L.plusX, L"+", canInc);
+	}
+	Button(m_Ctx, L"초기화", L.resetX, L.actionY, L.actionW, L.actionH, m_MenuRow == 4, in, spent > 0);
+	Button(m_Ctx, L"적용하기", L.applyX, L.actionY, L.actionW, L.actionH, m_MenuRow == 5, in, spent > 0);
+
+	// right: derived stats with preview
+	const float x1 = L.x + 500.f;
+	r->DrawRect(L.x + 484.f, L.y + 112.f, 1.f, 404.f, Color(1.f, 0.9f, 0.7f, 0.14f * in));
+	m_Ctx.smallBold.Draw(L"상세 능력치", x1, L.y + 112.f, Fade(GOLD, in));
+	struct Row { const wchar_t* label; std::wstring cur, nxt; float delta; };
+	const Row rows[] = {
+		{ L"최대 체력", std::to_wstring(now.maxHp), std::to_wstring(next.maxHp), (float)(next.maxHp - now.maxHp) },
+		{ L"공격력", std::to_wstring(now.attack), std::to_wstring(next.attack), (float)(next.attack - now.attack) },
+		{ L"방어력", Fmt(L"%.1f", now.defense), Fmt(L"%.1f", next.defense), next.defense - now.defense },
+		{ L"공격 속도", Fmt(L"%.0f%%", now.attackSpeed * 100.0), Fmt(L"%.0f%%", next.attackSpeed * 100.0), next.attackSpeed - now.attackSpeed },
+		{ L"이동 속도", Fmt(L"%.0f%%", now.moveSpeed * 100.0), Fmt(L"%.0f%%", next.moveSpeed * 100.0), next.moveSpeed - now.moveSpeed },
+		{ L"치명타 확률", Fmt(L"%.1f%%", now.critChance * 100.0), Fmt(L"%.1f%%", next.critChance * 100.0), next.critChance - now.critChance },
+		{ L"치명타 피해", Fmt(L"%.0f%%", now.critDamage * 100.0), Fmt(L"%.0f%%", next.critDamage * 100.0), next.critDamage - now.critDamage },
+		{ L"드롭률 보너스", Fmt(L"+%.0f%%", now.dropBonus * 100.0), Fmt(L"+%.0f%%", next.dropBonus * 100.0), next.dropBonus - now.dropBonus },
+	};
+	for (int i = 0; i < 8; ++i)
+	{
+		const float ry = L.y + 144.f + i * 34.f;
+		if (i % 2 == 0)
+			r->DrawRect(x1 - 8.f, ry - 2.f, 416.f, 32.f, Color(1.f, 1.f, 1.f, 0.03f * in));
+		m_Ctx.small.Draw(rows[i].label, x1, ry + 3.f, Fade(Color(0.82f, 0.82f, 0.86f), in));
+		m_Ctx.smallBold.Draw(rows[i].cur, x1 + 250.f - m_Ctx.smallBold.Measure(rows[i].cur), ry + 3.f, Fade(INK, in));
+		if (rows[i].delta > 1e-4f)
+		{
+			m_Ctx.small.Draw(L"→", x1 + 262.f, ry + 3.f, Fade(Color(0.7f, 0.7f, 0.75f), in));
+			m_Ctx.smallBold.Draw(rows[i].nxt, x1 + 296.f, ry + 3.f, Fade(C_GOOD, in));
+		}
+	}
+
+	m_Ctx.smallBold.Draw(L"소지품", x1, L.y + 424.f, Fade(GOLD, in));
+	const std::wstring gold = L"골드  " + std::to_wstring(m_P.gold);
+	m_Ctx.smallBold.Draw(gold, x1 + 408.f - m_Ctx.smallBold.Measure(gold), L.y + 424.f, Fade(C_EXP_TOP, in));
+	const float slot = 58.f, gap = 9.f;
+	int hovered = -1;
+	for (int i = 0; i < 6; ++i)
+	{
+		const float sx = x1 + i * (slot + gap), sy = L.y + 454.f;
+		PanelStyle s;
+		s.radius = 10.f;
+		s.fillTop = Color(1.f, 1.f, 1.f, 0.07f);
+		s.fillBottom = Color(1.f, 1.f, 1.f, 0.03f);
+		s.border = Color(1.f, 1.f, 1.f, 0.14f);
+		s.borderWidth = 1.f;
+		s.shadow.a = 0.f;
+		r->DrawPanel(sx, sy, slot, slot, s, in);
+		if (i >= (int)m_P.inventory.size())
+			continue;
+		const InventorySlot& inv = m_P.inventory[i];
+		const ItemDef* item = m_Ctx.rpg.Item(inv.item);
+		if (!item)
+			continue;
+		if (const Sprite* icon = m_Ctx.atlas.Find(item->icon))
+		{
+			const float sc = std::min(1.f, 42.f / std::max(icon->w, icon->h));
+			m_Ctx.atlas.Draw(r, icon, sx + slot * 0.5f, sy + slot * 0.5f + (icon->ay - icon->h * 0.5f) * sc, Color(1.f, 1.f, 1.f, in), false, sc);
+		}
+		const std::wstring c = std::to_wstring(inv.count);
+		TextOutlined(m_Ctx.tiny, c, sx + slot - 6.f - m_Ctx.tiny.Measure(c), sy + slot - 20.f, Fade(INK, in), Fade(Color(0, 0, 0), 0.9f * in), 1.5f);
+		if (m_Ctx.input.MouseInside() && Hit(m_Ctx.input.MouseX(), m_Ctx.input.MouseY(), sx, sy, slot, slot))
+			hovered = i;
+	}
+
+	const std::wstring hint = L"W/S 선택   A/D 조절   SPACE 결정   마우스로도 조작할 수 있습니다   C/ESC 닫기";
+	m_Ctx.tiny.Draw(hint, L.x + L.w * 0.5f - m_Ctx.tiny.Measure(hint) * 0.5f, L.y + L.h - 26.f, Fade(Color(0.65f, 0.65f, 0.7f), in));
+
+	if (hovered >= 0)
+	{
+		const ItemDef* item = m_Ctx.rpg.Item(m_P.inventory[hovered].item);
+		const float tw = std::max(m_Ctx.smallBold.Measure(item->name), m_Ctx.tiny.Measure(item->desc)) + 28.f;
+		const float tx = std::min(m_Ctx.input.MouseX() + 16.f, m_R->Width() - tw - 10.f), ty = m_Ctx.input.MouseY() - 70.f;
+		PanelStyle tip = DarkPanel();
+		tip.radius = 10.f;
+		r->DrawPanel(tx, ty, tw, 58.f, tip);
+		m_Ctx.smallBold.Draw(item->name, tx + 14.f, ty + 8.f, GOLD);
+		m_Ctx.tiny.Draw(item->desc, tx + 14.f, ty + 34.f, INK);
+	}
+}
+
+void FieldScene::DrawPauseMenu()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width(), H = (float)r->Height();
+	const float in = EaseOut(m_OverlayT / 0.2f);
+	Dim(r, 0.55f * in);
+	const float pw = 440.f, ph = 330.f;
+	const float px = std::floor((W - pw) * 0.5f), py = std::floor(H * 0.5f - 150.f);
+	r->DrawPanel(px, py, pw, ph, WindowPanel(), in);
+	const std::wstring title = L"일시 정지";
+	m_Ctx.title.Draw(title, W * 0.5f - m_Ctx.title.Measure(title) * 0.5f, py + 20.f, Fade(INK, in));
+	const wchar_t* labels[3] = { L"계속하기", L"새로운 뒷산에서 다시 사냥", L"타이틀로 돌아가기" };
+	const float top = H * 0.5f - 60.f;
+	for (int i = 0; i < 3; ++i)
+	{
+		float x, y, w, h;
+		MenuRect(r, i, top, x, y, w, h);
+		Button(m_Ctx, labels[i], x, y, w, h, m_MenuRow == i, in);
+	}
+	const std::wstring note = L"맵 시드 " + std::to_wstring(m_Seed % 100000) + L"  ·  캐릭터 성장은 유지됩니다";
+	m_Ctx.tiny.Draw(note, W * 0.5f - m_Ctx.tiny.Measure(note) * 0.5f, py + ph - 30.f, Fade(Color(0.65f, 0.65f, 0.7f), in));
+}
+
+void FieldScene::DrawResult()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width(), H = (float)r->Height();
+	const float in = EaseOut(m_OverlayT / 0.45f);
+	Dim(r, 0.6f * in);
+	const float pw = 780.f, ph = 580.f;
+	const float px = std::floor((W - pw) * 0.5f), py = std::floor((H - ph) * 0.5f + (1.f - in) * 24.f);
+
+	FxParams glow;
+	glow.type = FxType::Glow;
+	glow.cx = W * 0.5f;
+	glow.cy = py + 40.f;
+	glow.rx = 420.f;
+	glow.ry = 120.f;
+	glow.color = Color(1.f, 0.8f, 0.4f, 0.35f * in);
+	glow.color2 = glow.color;
+	r->DrawFx(glow);
+	r->DrawPanel(px, py, pw, ph, WindowPanel(), in);
+
+	const std::wstring title = L"레벨 1 클리어!";
+	TextOutlined(m_Ctx.huge, title, std::floor(W * 0.5f - m_Ctx.huge.Measure(title) * 0.5f), py + 18.f, Fade(Color::Rgb(255, 222, 120), in),
+		Fade(Color::Rgb(100, 50, 10), in), 3.f);
+	const std::wstring sub = L"뒷산의 몬스터를 물리치고 한층 강해졌습니다";
+	m_Ctx.small.Draw(sub, W * 0.5f - m_Ctx.small.Measure(sub) * 0.5f, py + 124.f, Fade(Color(0.88f, 0.86f, 0.82f), in));
+
+	auto rowA = [&](int i) { return in * EaseOut((m_OverlayT - 0.3f - i * 0.08f) / 0.3f); };
+	PanelStyle card;
+	card.radius = 14.f;
+	card.fillTop = Color(1.f, 1.f, 1.f, 0.06f);
+	card.fillBottom = Color(1.f, 1.f, 1.f, 0.03f);
+	card.border = Color(1.f, 1.f, 1.f, 0.08f);
+	card.borderWidth = 1.f;
+	card.shadow.a = 0.f;
+
+	// left card: hunting record
+	const float cx = px + 30.f, cy = py + 166.f, cw = 350.f, chh = 312.f;
+	r->DrawPanel(cx, cy, cw, chh, card, rowA(0));
+	m_Ctx.smallBold.Draw(L"사냥 기록", cx + 18.f, cy + 14.f, Fade(GOLD, rowA(0)));
+	wchar_t buf[64];
+	const int secs = (int)m_PlayTime;
+	swprintf_s(buf, L"%d분 %02d초", secs / 60, secs % 60);
+	int line = 0;
+	auto kv = [&](const std::wstring& k, const std::wstring& v, const Sprite* icon) {
+		const float a = rowA(line + 1);
+		const float ly = cy + 48.f + line * 35.f;
+		float tx = cx + 18.f;
+		if (icon)
+		{
+			const float sc = std::min(0.5f, 30.f / std::max(icon->w, icon->h));
+			m_Ctx.atlas.Draw(r, icon, tx + 14.f, ly + 14.f + (icon->ay - icon->h * 0.5f) * sc, Color(1.f, 1.f, 1.f, a), false, sc);
+			tx += 34.f;
+		}
+		m_Ctx.small.Draw(k, tx, ly + 3.f, Fade(Color(0.82f, 0.82f, 0.86f), a));
+		m_Ctx.smallBold.Draw(v, cx + cw - 18.f - m_Ctx.smallBold.Measure(v), ly + 3.f, Fade(INK, a));
+		++line;
+	};
+	kv(L"플레이 시간", buf, nullptr);
+	for (const std::string& id : m_Ctx.rpg.MonsterOrder())
+	{
+		auto it = m_Kills.find(id);
+		const MonsterDef* def = m_Ctx.rpg.Monster(id);
+		if (it == m_Kills.end() || !def)
+			continue;
+		kv(def->name, std::to_wstring(it->second) + L"마리", m_Ctx.atlas.Find(def->sprite + "_idle_0"));
+	}
+	kv(L"획득 골드", std::to_wstring(m_GoldEarned) + L" G", m_Ctx.atlas.Find("item_coin"));
+	kv(L"획득 아이템", std::to_wstring(m_ItemsEarned) + L"개", m_Ctx.atlas.Find("item_jelly"));
+
+	// right card: final stats
+	const float rx = px + 400.f;
+	r->DrawPanel(rx, cy, cw, chh, card, rowA(1));
+	m_Ctx.smallBold.Draw(L"최종 능력치", rx + 18.f, cy + 14.f, Fade(GOLD, rowA(1)));
+	const DerivedStats st = m_P.Stats();
+	const std::wstring lv = L"Lv." + std::to_wstring(m_P.level);
+	m_Ctx.title.Draw(lv, rx + 18.f, cy + 40.f, Fade(Color::Rgb(255, 222, 120), rowA(2)));
+	for (int a = 0; a < ATTR_COUNT; ++a)
+	{
+		const float ax = rx + 18.f + (a % 2) * 160.f, ay = cy + 110.f + (a / 2) * 44.f;
+		PanelStyle chip;
+		chip.radius = 15.f;
+		chip.fillTop = Lighten(ATTRS[a].color, 0.2f);
+		chip.fillBottom = Darken(ATTRS[a].color, 0.15f);
+		chip.shadow.a = 0.f;
+		r->DrawPanel(ax, ay, 30.f, 30.f, chip, rowA(2 + a));
+		m_Ctx.smallBold.Draw(ATTRS[a].letter, ax + 15.f - m_Ctx.smallBold.Measure(ATTRS[a].letter) * 0.5f, TextTop(m_Ctx.smallBold, ay, 30.f), Fade(INK, rowA(2 + a)));
+		m_Ctx.small.Draw(ATTRS[a].name, ax + 40.f, ay + 4.f, Fade(Color(0.82f, 0.82f, 0.86f), rowA(2 + a)));
+		const std::wstring v = std::to_wstring(m_P.attr[a]);
+		m_Ctx.smallBold.Draw(v, ax + 130.f - m_Ctx.smallBold.Measure(v), ay + 4.f, Fade(INK, rowA(2 + a)));
+	}
+	const std::wstring derived = L"체력 " + std::to_wstring(st.maxHp) + L"   공격력 " + std::to_wstring(st.attack) +
+		L"   치명타 " + Fmt(L"%.0f%%", st.critChance * 100.0);
+	m_Ctx.small.Draw(derived, rx + 18.f, cy + 250.f, Fade(Color(0.9f, 0.88f, 0.8f), rowA(6)));
+	const std::wstring chests = L"보물상자 " + std::to_wstring(m_ChestsOpened) + L" / " + std::to_wstring(m_Chests.size());
+	m_Ctx.small.Draw(chests, rx + 18.f, cy + 278.f, Fade(Color(0.9f, 0.88f, 0.8f), rowA(6)));
+
+	if (m_OverlayT > 0.9f)
+	{
+		const float a = Clamp01((m_OverlayT - 0.9f) / 0.3f);
+		Button(m_Ctx, L"계속 사냥하기", px + pw * 0.5f - 330.f, py + ph - 80.f, 320.f, 52.f, m_MenuRow == 0, a);
+		Button(m_Ctx, L"타이틀로 돌아가기", px + pw * 0.5f + 10.f, py + ph - 80.f, 320.f, 52.f, m_MenuRow == 1, a);
+	}
+}
