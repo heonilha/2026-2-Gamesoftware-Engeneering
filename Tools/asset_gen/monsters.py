@@ -20,6 +20,26 @@ def sh(c, t=0.24):
     return darker(c, t)
 
 
+def inbetween(poses, cyclic=True):
+    """Double a pose list by inserting linearly interpolated in-between poses.
+    Poses are tuples or dicts of numbers / number tuples; discrete fields ('face') keep the earlier value."""
+    def lerp(p, q):
+        if isinstance(p, dict):
+            return {k: (p[k] if k == 'face' else lerp(p[k], q[k])) for k in p}
+        if isinstance(p, (tuple, list)):
+            return tuple(lerp(x, y) if i < 2 or not isinstance(p, tuple) or len(p) != 3 else x
+                         for i, (x, y) in enumerate(zip(p, q)))
+        return (p + q) / 2
+    out = []
+    n = len(poses)
+    for i in range(n if cyclic else n - 1):
+        out.append(poses[i])
+        out.append(lerp(poses[i], poses[(i + 1) % n]))
+    if not cyclic:
+        out.append(poses[-1])
+    return out
+
+
 # ---------------------------------------------------------------------------
 # slime
 # ---------------------------------------------------------------------------
@@ -29,6 +49,8 @@ SLIME_POSES = {
     'attack': [(1.28, 0.72, 1), (0.84, 1.22, 1)],
     'hurt': [(1.1, 0.9, 2)],
 }
+SLIME_POSES['idle'] = inbetween(SLIME_POSES['idle'])
+SLIME_POSES['move'] = inbetween(SLIME_POSES['move'])
 
 
 def slime(kind, frame, scale=1.0):
@@ -111,6 +133,8 @@ MUSH_POSES = {
     'attack': [dict(bob=1, fl=-2, fr=2, tilt=-14, face=1), dict(bob=-2, fl=3, fr=-3, tilt=18, face=1)],
     'hurt': [dict(bob=1, fl=0, fr=0, tilt=-8, face=2)],
 }
+MUSH_POSES['idle'] = inbetween(MUSH_POSES['idle'])
+MUSH_POSES['move'] = inbetween(MUSH_POSES['move'])
 
 
 def mushroom(frame):
@@ -178,6 +202,8 @@ BOAR_POSES = {
     'attack': [dict(legs=(-3, 2, 4, 0), bob=2, tilt=-9, face=1), dict(legs=(8, -6, -7, 8), bob=-2, tilt=6, face=1)],
     'hurt': [dict(legs=(2, -2, 2, -2), bob=0, tilt=8, face=2)],
 }
+BOAR_POSES['idle'] = inbetween(BOAR_POSES['idle'])
+BOAR_POSES['move'] = inbetween(BOAR_POSES['move'])
 
 
 def boar(frame):

@@ -201,8 +201,7 @@ private:
 	const Sprite* m_Shadow = nullptr;
 	const Sprite* m_Gem = nullptr;
 	const Sprite* m_ChestOpen = nullptr;
-	const Sprite* m_PlayerFrames[3][5] = {};
-	const Sprite* m_PlayerAttack[3][3] = {};
+	CharacterSprites m_PlayerSprites;
 
 	Player m_Player;
 	std::vector<Monster> m_Monsters;

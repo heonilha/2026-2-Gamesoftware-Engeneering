@@ -260,9 +260,11 @@ class Art:
         self.composite_layer(warped)
 
     # ---------- output ----------
-    def image(self):
-        s = self.ss
-        H, W = self.h, self.w
+    def image(self, scale=1):
+        """Downsample the supersampled buffer. scale > 1 keeps more of the resolution, so the same
+        drawing code can render a sprite and a large portrait of it."""
+        s = int(round(self.ss / scale))
+        H, W = self.H // s, self.W // s
         b = self.buf[:H * s, :W * s].reshape(H, s, W, s, 4).mean(axis=(1, 3))
         a = b[..., 3:4]
         rgbv = np.where(a > 1e-5, b[..., :3] / np.maximum(a, 1e-5), 0)

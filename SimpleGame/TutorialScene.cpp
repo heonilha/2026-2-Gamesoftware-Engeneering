@@ -134,10 +134,7 @@ int TutorialScene::AddCharacter(const std::string& id, float x, float y, Facing 
 	c.x = x;
 	c.y = y;
 	c.facing = c.homeFacing = f;
-	const char* views[3] = { "down", "up", "side" };
-	for (int v = 0; v < 3; ++v)
-		for (int i = 0; i < 5; ++i)
-			c.frames[v][i] = m_Atlas.Get(id + "_" + views[v] + "_" + std::to_string(i));
+	c.sprites.Load(m_Atlas, id, false);
 	m_Chars.push_back(c);
 	return (int)m_Chars.size() - 1;
 }
@@ -727,9 +724,9 @@ void TutorialScene::DrawWorld()
 
 void TutorialScene::DrawCharacter(const Character& c, float sx, float sy)
 {
-	const int view = ViewIndex(c.facing);
-	const int frame = c.moving ? 1 + ((int)(c.animTime * 9.f)) % 4 : 0;
-	m_Atlas.Draw(m_R, c.frames[view][frame], sx, sy, WORLD_TINT, c.facing == Facing::Right);
+	// each neighbour breathes on its own phase so a crowd never moves in unison
+	const float idleT = m_Time + c.x * 0.37f + c.y * 0.21f;
+	m_Atlas.Draw(m_R, c.sprites.Pick(c.facing, c.moving, c.animTime, idleT), sx, sy, WORLD_TINT, c.facing == Facing::Right);
 }
 
 void TutorialScene::DrawWorldUi()

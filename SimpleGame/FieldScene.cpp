@@ -48,14 +48,7 @@ FieldScene::FieldScene(GameContext& ctx, uint32_t seed)
 	m_Shadow = ctx.atlas.Get("shadow");
 	m_Gem = ctx.atlas.Get("exp_gem");
 	m_ChestOpen = ctx.atlas.Get("chest_open");
-	const char* views[3] = { "down", "up", "side" };
-	for (int v = 0; v < 3; ++v)
-	{
-		for (int i = 0; i < 5; ++i)
-			m_PlayerFrames[v][i] = ctx.atlas.Get(std::string("player_") + views[v] + "_" + std::to_string(i));
-		for (int i = 0; i < 3; ++i)
-			m_PlayerAttack[v][i] = ctx.atlas.Get(std::string("player_attack_") + views[v] + "_" + std::to_string(i));
-	}
+	m_PlayerSprites.Load(ctx.atlas, "player", true);
 	m_GoalLevel = ctx.rpg.Field().goalLevel;
 	if (m_P.hp <= 0.f)
 		m_P.hp = (float)m_P.Stats().maxHp;
@@ -1310,15 +1303,8 @@ void FieldScene::Render()
 void FieldScene::DrawPlayer(float sx, float sy)
 {
 	const Player& p = m_Player;
-	const int view = WorldView::ViewIndex(p.facing);
-	const Sprite* s;
-	if (p.attackT >= 0.f)
-	{
-		const float t = p.attackT / p.attackDur;
-		s = m_PlayerAttack[view][t < 0.3f ? 0 : (t < 0.62f ? 1 : 2)];
-	}
-	else
-		s = p.moving ? m_PlayerFrames[view][1 + ((int)(p.animT * 9.f)) % 4] : m_PlayerFrames[view][0];
+	const Sprite* s = p.attackT >= 0.f ? m_PlayerSprites.Attack(p.facing, p.attackT / p.attackDur)
+		: m_PlayerSprites.Pick(p.facing, p.moving, p.animT, m_Time);
 
 	SpriteFx fx;
 	fx.flash = p.flash * 0.8f;
@@ -1351,9 +1337,13 @@ void FieldScene::DrawMonster(const Monster& m, float sx, float sy)
 		if (m.flash > 0.5f)
 			s = f.hurt[0];
 		else if (m.moving)
-			s = f.move[((int)(m.animT * (m.def->kind == MonsterKind::Charger ? 10.f : 8.f))) % f.move.size()];
+		{
+			// frame rate scales with the frame count so the cycle length stays the same
+			const float cycle = m.def->kind == MonsterKind::Charger ? 0.4f : 0.5f;
+			s = f.move[((int)(m.animT / cycle * f.move.size())) % f.move.size()];
+		}
 		else
-			s = f.idle[((int)(m.animT * 5.f)) % f.idle.size()];
+			s = f.idle[((int)(m.animT / 1.2f * f.idle.size())) % f.idle.size()];
 		break;
 	}
 	SpriteFx fx;

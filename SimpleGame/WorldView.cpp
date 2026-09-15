@@ -4,6 +4,40 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+	const char* VIEW_NAMES[3] = { "down", "up", "side" };
+}
+
+void CharacterSprites::Load(const Atlas& atlas, const std::string& id, bool withAttack)
+{
+	for (int v = 0; v < 3; ++v)
+	{
+		const std::string base = id + "_" + VIEW_NAMES[v];
+		for (int k = 0; k < IDLE; ++k)
+			idle[v][k] = atlas.Get(base + "_idle_" + std::to_string(k));
+		for (int k = 0; k < WALK; ++k)
+			walk[v][k] = atlas.Get(base + "_walk_" + std::to_string(k));
+		if (withAttack)
+			for (int k = 0; k < ATTACK; ++k)
+				attack[v][k] = atlas.Get(id + "_attack_" + VIEW_NAMES[v] + "_" + std::to_string(k));
+	}
+}
+
+const Sprite* CharacterSprites::Pick(Facing f, bool moving, float walkT, float idleT) const
+{
+	const int v = WorldView::ViewIndex(f);
+	if (moving)
+		return walk[v][((int)(walkT * WALK_FPS)) % WALK];
+	return idle[v][((int)(std::max(0.f, idleT) * IDLE_FPS)) % IDLE];
+}
+
+const Sprite* CharacterSprites::Attack(Facing f, float progress) const
+{
+	const int k = std::min(ATTACK - 1, std::max(0, (int)(progress * ATTACK)));
+	return attack[WorldView::ViewIndex(f)][k];
+}
+
 namespace WorldView
 {
 	void ToScreen(const Renderer* r, const Camera& c, float wx, float wy, float& sx, float& sy)

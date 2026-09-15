@@ -67,9 +67,15 @@ def collect_tasks():
     return tasks
 
 
+# modules whose drawing code is reused by another generator module
+DEPENDS = {'portraits': ('characters',)}
+
+
 def task_key(task, module_sources):
     h = hashlib.sha1()
     h.update(module_sources[task['module']])
+    for dep in DEPENDS.get(task['module'], ()):
+        h.update(module_sources[dep])
     h.update(module_sources['art'])
     h.update(repr((task['name'], task['fn'], task['args'], sorted(task['kwargs'].items()))).encode('utf-8'))
     return h.hexdigest()

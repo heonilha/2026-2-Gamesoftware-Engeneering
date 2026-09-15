@@ -1,23 +1,39 @@
-"""Chibi character sprite sheets: 3 views (down/up/side) x 5 frames (idle + 4-step walk).
+"""Chibi character sprite sheets: 3 views (down/up/side) x (4 idle breathing + 8 walk) frames,
+plus 5 sword-attack frames for the player.
 
 Frame is FW x FH, feet touch y=116. 'side' faces left; the game mirrors it for right.
+The dialogue portraits (portraits.py) are rendered from this same drawing code at a higher
+resolution, so a character's face always matches their sprite.
 """
 import numpy as np
 from PIL import Image
 
-from art import Art, darker, lighter, mix, path
+from art import SS, Art, darker, lighter, mix, path
 
 FW, FH = 96, 120
 OUTLINE = (54, 36, 58)
 LASH = (46, 28, 40)
 
-POSES = [
-    dict(bob=0.0, lift_l=0, lift_r=0, swing=0.0, stride=0.0, lift_near=0, lift_far=0),
-    dict(bob=0.5, lift_l=0, lift_r=3, swing=1.0, stride=1.0, lift_near=0, lift_far=0),
-    dict(bob=-1.0, lift_l=0, lift_r=0, swing=0.0, stride=0.0, lift_near=0, lift_far=3),
-    dict(bob=0.5, lift_l=3, lift_r=0, swing=-1.0, stride=-1.0, lift_near=0, lift_far=0),
-    dict(bob=-1.0, lift_l=0, lift_r=0, swing=0.0, stride=0.0, lift_near=3, lift_far=0),
-]
+IDLE_FRAMES = 4
+WALK_FRAMES = 8
+ATTACK_FRAMES = 5
+
+
+def idle_pose(k):
+    """Gentle breathing: the upper body sinks and rises by under a pixel."""
+    t = 2 * np.pi * k / IDLE_FRAMES
+    return dict(bob=0.35 * (1 - np.cos(t)), lift_l=0, lift_r=0, swing=0.0, stride=0.0, lift_near=0, lift_far=0)
+
+
+def walk_pose(k):
+    """Continuous walk cycle sampled at WALK_FRAMES points (k=0 is the right-leg-forward extreme)."""
+    t = np.pi / 2 + 2 * np.pi * k / WALK_FRAMES
+    s, c = np.sin(t), np.cos(t)
+    return dict(bob=0.5 - 1.5 * abs(c), lift_l=3 * max(0.0, -s), lift_r=3 * max(0.0, s), swing=s, stride=s,
+                lift_near=3 * max(0.0, c), lift_far=3 * max(0.0, -c))
+
+
+POSES = [idle_pose(0)] + [walk_pose(k) for k in range(0, WALK_FRAMES, 2)]
 
 
 def ln(c):
@@ -212,9 +228,15 @@ def hair_side_view(a, d, b):
 # ---------------------------------------------------------------------------
 # faces
 # ---------------------------------------------------------------------------
-def eye(a, ex, ey, d, side, narrow=False):
+def eye(a, ex, ey, d, side, narrow=False, expr='normal'):
     style = d.get('eyes', 'big')
     ec = d['eye']
+    if style == 'smile' and expr == 'worried':
+        style = 'soft'
+    if expr == 'happy' and style != 'smile':
+        w = 4.6 if style == 'big' else 4.0
+        a.stroke(path((ex - w, ey + 1.6), ((ex - w * 0.6, ey - 3.0), (ex + w * 0.6, ey - 3.0), (ex + w, ey + 1.6))), 1.6, LASH)
+        return
     if style == 'smile':
         a.stroke(path((ex - 4.2, ey + 1.2), ((ex - 2.6, ey - 2.6), (ex + 2.6, ey - 2.6), (ex + 4.2, ey + 1.2))), 1.5, LASH)
         return
@@ -228,6 +250,12 @@ def eye(a, ex, ey, d, side, narrow=False):
     a.paint(white, (255, 252, 247))
     iris = a.inter(a.ellipse(ex - side * 0.2, ey + 0.7, rx * 0.84, ry * 0.88), white)
     a.paint_grad(iris, darker(ec, 0.55, (20, 10, 34)), lighter(ec, 0.28), a.vgrad(ey - ry * 0.7, ey + ry))
+    if a.ss >= 12:
+        # portrait resolution: iris ring and a soft lower glow, invisible at sprite size
+        ring = a.sub(a.ellipse(ex - side * 0.2, ey + 0.7, rx * 0.84, ry * 0.88), a.ellipse(ex - side * 0.2, ey + 0.7, rx * 0.74, ry * 0.8))
+        a.paint(a.inter(ring, white), darker(ec, 0.6, (16, 8, 30)), 0.7)
+        glow = a.inter(a.sub(a.ellipse(ex - side * 0.2, ey + 2.4, rx * 0.6, ry * 0.4), a.ellipse(ex - side * 0.2, ey + 1.6, rx * 0.62, ry * 0.4)), iris)
+        a.paint(a.blur(glow, 0.3), lighter(ec, 0.55), 0.6)
     pupil = a.inter(a.ellipse(ex - side * 0.2, ey + 0.9, rx * 0.36, ry * 0.46), white)
     a.paint(pupil, darker(ec, 0.72, (10, 4, 20)))
     a.paint(a.ellipse(ex - rx * 0.32, ey - ry * 0.36, rx * 0.34, ry * 0.3), (255, 255, 255))
@@ -252,19 +280,31 @@ def brows_visible(d):
     return d.get('brows', d['hair_style'] in ('grey_short', 'perm'))
 
 
-def face_front(a, d, b):
+def face_front(a, d, b, expr='normal'):
     skin = d['skin']
-    if brows_visible(d):
+    if brows_visible(d) and expr != 'worried':
         bc = darker(d['hair'], 0.35, (40, 20, 30))
         bw = 1.5 if d.get('thick_brows') else 1.0
         for ex in (38.5, 57.5):
             a.stroke(path((ex - 3.6, 42.3 + b), ((ex - 1.5, 40.6 + b), (ex + 1.5, 40.6 + b), (ex + 3.6, 41.7 + b))), bw, bc)
-    eye(a, 38.5, 50.5 + b, d, -1)
-    eye(a, 57.5, 50.5 + b, d, 1)
+    eye(a, 38.5, 50.5 + b, d, -1, expr=expr)
+    eye(a, 57.5, 50.5 + b, d, 1, expr=expr)
     a.stroke([(48.3, 56.2 + b), (47.7, 57.6 + b)], 0.8, darker(skin, 0.35), 0.7)
-    a.stroke(path((45.6, 61.0 + b), ((46.9, 62.4 + b), (49.1, 62.4 + b), (50.4, 61.0 + b))), 0.95, (132, 64, 66))
+    if expr == 'happy':
+        m = a.poly(path((45.0, 60.2 + b), ((46.5, 61.0 + b), (49.5, 61.0 + b), (51.0, 60.2 + b)),
+                        ((50.6, 64.0 + b), (45.4, 64.0 + b), (45.0, 60.2 + b))))
+        a.paint(m, (150, 58, 70))
+        a.paint(a.inter(a.ellipse(48, 63.6 + b, 2.3, 1.3), m), (236, 120, 130))
+        a.paint(a.sub(m, a.erode(m, 0.35)), (110, 40, 52))
+    elif expr == 'worried':
+        a.stroke(path((45.8, 61.8 + b), ((47.0, 60.6 + b), (49.0, 62.4 + b), (50.2, 61.0 + b))), 0.95, (132, 64, 66))
+    else:
+        a.stroke(path((45.6, 61.0 + b), ((46.9, 62.4 + b), (49.1, 62.4 + b), (50.4, 61.0 + b))), 0.95, (132, 64, 66))
     for bx in (35.5, 60.5):
-        a.paint(a.ellipse(bx, 57.2 + b, 4.0, 2.1), (255, 128, 128), 0.32)
+        a.paint(a.ellipse(bx, 57.2 + b, 4.0, 2.1), (255, 128, 128), 0.5 if expr == 'happy' else 0.32)
+        if expr == 'happy':
+            for k in (-1.5, 0.0, 1.5):
+                a.stroke([(bx + k - 0.5, 58.0 + b), (bx + k + 0.5, 56.4 + b)], 0.45, (220, 100, 110), 0.8)
     if 'glasses' in d.get('extras', []):
         for ex in (38.5, 57.5):
             ring = a.sub(a.ellipse(ex, 50.6 + b, 6.4, 5.8), a.ellipse(ex, 50.6 + b, 5.6, 5.0))
@@ -279,6 +319,19 @@ def face_front(a, d, b):
     if 'wrinkles' in d.get('extras', []):
         for sx in (-1, 1):
             a.stroke(path((48 + sx * 7.5, 58.5 + b), ((48 + sx * 8.5, 60 + b), (48 + sx * 8.3, 61.5 + b), (48 + sx * 7.3, 62.5 + b))), 0.6, darker(skin, 0.3), 0.7)
+
+
+def face_overlay(a, d, b, expr):
+    """Expression details drawn on top of the hair (brows over the bangs, sweat drop)."""
+    if expr != 'worried':
+        return
+    bc = darker(d['hair'], 0.35, (40, 20, 30))
+    for ex, o in ((38.5, -1), (57.5, 1)):
+        a.stroke([(ex + o * 3.8, 42.8 + b), (ex - o * 3.0, 39.6 + b)], 1.4 if d.get('thick_brows') else 1.1, bc, 0.95)
+    drop = a.poly(path((70.0, 35.0 + b), ((71.8, 38.0 + b), (73.2, 40.6 + b), (72.4, 42.2 + b)),
+                       ((71.4, 44.0 + b), (68.4, 43.6 + b), (68.4, 41.6 + b)), ((68.4, 39.6 + b), (69.2, 37.6 + b), (70.0, 35.0 + b))))
+    a.part(drop, (176, 224, 250), line=(80, 140, 200), lw=0.4)
+    a.paint(a.ellipse(69.6, 41.2 + b, 0.6, 1.0), (255, 255, 255), 0.9)
 
 
 def face_side(a, d, b):
@@ -493,8 +546,9 @@ def backpack_back(a, d, b):
 # ---------------------------------------------------------------------------
 # views
 # ---------------------------------------------------------------------------
-def draw_front(d, p, view):
-    a = Art(FW, FH)
+def draw_front(d, p, view, scale=1):
+    a = Art(FW, FH, SS * scale)
+    expr = p.get('expr', 'normal')
     b = p['bob']
     skin = d['skin']
     hc = d['hair']
@@ -529,11 +583,12 @@ def draw_front(d, p, view):
         if d['hair_style'] != 'long':
             a.part(hv['back'], sh(hc), shade=darker(hc, 0.3), shade_off=2.0, line=ln(hc), lw=0.8)
         a.part(head, skin, shade=sh(skin), shade_off=2.2, hi=lighter(skin, 0.35), hi_off=1.4, line=ln(skin), lw=0.8)
-        face_front(a, d, b)
+        face_front(a, d, b, expr)
         front = hv['front']
         hair_shadow = a.inter(a.sub(a.shift(front, 0.6, 2.0), front), head)
         a.paint(hair_shadow, darker(skin, 0.28), 0.8)
         draw_hair(a, d, front, b)
+        face_overlay(a, d, b, expr)
     else:
         for ex in (24.8, 71.2):
             ear = a.ellipse(ex, 52.5 + b, 3.3, 4.5)
@@ -552,7 +607,7 @@ def draw_front(d, p, view):
     if atk and atk['layer'] == 'front':
         attack_arm(a, d, b, (60.4, 77.5), atk)
     a.outline(1.05, OUTLINE)
-    return a.image()
+    return a.image(scale)
 
 
 def draw_hair(a, d, m, b, back=False, cx=48.0):
@@ -567,6 +622,11 @@ def draw_hair(a, d, m, b, back=False, cx=48.0):
         p1 = (cx - 1 + np.cos(ang + half) * r * 1.08, 41 + b + np.sin(ang + half) * r * 0.78)
         shine = np.maximum(shine, a.line([p0, p1], 1.9 if k < 5 else 1.4))
     a.paint(a.inter(shine, a.erode(m, 1.0)), lighter(hc, 0.45), 0.55)
+    if a.ss >= 12 and not back:
+        # portrait resolution: a few hair strands so large hair masses are not flat
+        for x0, y0, x1, y1 in ((36, 27, 31, 44), (43, 25, 41, 42), (54, 25, 56, 42), (61, 27, 66, 44), (28, 34, 25, 52), (68, 34, 71, 52)):
+            a.stroke(path((x0, y0 + b), ((x0 + (x1 - x0) * 0.2, y0 + 6 + b), (x1 - (x1 - x0) * 0.2, y1 - 6 + b), (x1, y1 + b))),
+                     0.28, darker(hc, 0.3), 0.45, clip=a.erode(m, 0.4))
     if d['hair_style'] == 'perm':
         rng = np.random.default_rng(7)
         curls = a.empty()
@@ -740,27 +800,32 @@ def attack_arm(a, d, b, shoulder, atk):
     a.part(a.ellipse(hx, hy, 4.1, 4.3), skin, shade=sh(skin), shade_off=1.0, line=ln(skin), lw=0.7)
 
 
+# windup -> raise -> swing through -> strike -> follow-through
 ATTACK_POSES = {
-    'down': [dict(hand=(69, 69), ang=-64, layer='back'), dict(hand=(52, 91), ang=148, layer='front'),
-             dict(hand=(38, 96), ang=168, layer='front')],
-    'up': [dict(hand=(69, 67), ang=-78, layer='back'), dict(hand=(58, 70), ang=-104, layer='back'),
+    'down': [dict(hand=(69, 69), ang=-64, layer='back'), dict(hand=(71, 64), ang=-82, layer='back'),
+             dict(hand=(63, 80), ang=24, layer='front'), dict(hand=(50, 92), ang=148, layer='front'),
+             dict(hand=(37, 96), ang=170, layer='front')],
+    'up': [dict(hand=(69, 67), ang=-78, layer='back'), dict(hand=(70, 62), ang=-94, layer='back'),
+           dict(hand=(60, 68), ang=-116, layer='back'), dict(hand=(50, 77), ang=-140, layer='under'),
            dict(hand=(40, 84), ang=-158, layer='under')],
-    'side': [dict(hand=(59, 73), ang=-48, layer='front'), dict(hand=(28, 84), ang=196, layer='front'),
+    'side': [dict(hand=(59, 73), ang=-48, layer='front'), dict(hand=(61, 67), ang=-72, layer='front'),
+             dict(hand=(46, 63), ang=-112, layer='front'), dict(hand=(29, 80), ang=192, layer='front'),
              dict(hand=(31, 95), ang=150, layer='front')],
 }
 
 
 def attack_sprite(view, i):
     d = CAST['player']
-    p = dict(POSES[0])
+    p = dict(idle_pose(0))
     p['attack'] = ATTACK_POSES[view][i]
-    p['bob'] = (0.0, 0.8, 0.5)[i]
+    p['bob'] = (0.0, -0.3, 0.6, 0.9, 0.5)[i]
     img = draw_side(d, p) if view == 'side' else draw_front(d, p, view)
     return img, (FW / 2, 116), (0, 0)
 
 
-def frame_sprite(name, view, i):
-    return draw_frame(CAST[name], view, POSES[i]), (FW / 2, 116), (0, 0)
+def frame_sprite(name, view, kind, k):
+    pose = idle_pose(k) if kind == 'idle' else walk_pose(k)
+    return draw_frame(CAST[name], view, pose), (FW / 2, 116), (0, 0)
 
 
 def draw_frame(d, view, pose):
@@ -821,10 +886,12 @@ CAST = {
 
 TASKS = []
 for _v in ('down', 'up', 'side'):
-    for _i in range(5):
-        for _n in ('player', 'elder', 'sohee', 'deokbae', 'sunja', 'kid', 'woman', 'man'):
-            TASKS.append((f'{_n}_{_v}_{_i}', 'frame_sprite', (_n, _v, _i)))
-    for _i in range(3):
+    for _n in ('player', 'elder', 'sohee', 'deokbae', 'sunja', 'kid', 'woman', 'man'):
+        for _k in range(IDLE_FRAMES):
+            TASKS.append((f'{_n}_{_v}_idle_{_k}', 'frame_sprite', (_n, _v, 'idle', _k)))
+        for _k in range(WALK_FRAMES):
+            TASKS.append((f'{_n}_{_v}_walk_{_k}', 'frame_sprite', (_n, _v, 'walk', _k)))
+    for _i in range(ATTACK_FRAMES):
         TASKS.append((f'player_attack_{_v}_{_i}', 'attack_sprite', (_v, _i)))
 
 

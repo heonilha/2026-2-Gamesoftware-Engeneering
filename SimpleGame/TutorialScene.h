@@ -17,7 +17,7 @@ struct Character
 	Facing homeFacing = Facing::Down;
 	bool moving = false;
 	float animTime = 0.f;
-	const Sprite* frames[3][5] = {};
+	CharacterSprites sprites;
 
 	bool questTarget = false;
 	bool ambient = false;

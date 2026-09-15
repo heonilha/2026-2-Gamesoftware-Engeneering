@@ -453,7 +453,7 @@ void FieldScene::DrawPlayerPanel()
 	frame.borderWidth = 2.f;
 	frame.shadowSize = 4.f;
 	r->DrawPanel(x + 12.f, y + 12.f, 72.f, 72.f, frame);
-	if (const Sprite* s = m_PlayerFrames[0][0])
+	if (const Sprite* s = m_PlayerSprites.idle[0][0])
 	{
 		const float crop = 0.5f, sc = std::min(1.1f, 64.f / s->w);
 		r->DrawSprite(*s->tex, std::floor(x + 48.f - s->w * sc * 0.5f), y + 16.f, s->w * sc, s->h * crop * sc,

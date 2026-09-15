@@ -8,6 +8,27 @@
 
 enum class Facing { Down, Up, Left, Right };
 
+// All animation frames of one character, loaded by name from the atlas
+// ("<id>_<view>_idle_<k>", "<id>_<view>_walk_<k>", "<id>_attack_<view>_<k>").
+struct CharacterSprites
+{
+	static const int IDLE = 4;
+	static const int WALK = 8;
+	static const int ATTACK = 5;
+	static constexpr float WALK_FPS = 18.f;   // one stride cycle every ~0.44 s
+	static constexpr float IDLE_FPS = 2.6f;   // slow breathing
+
+	const Sprite* idle[3][IDLE] = {};
+	const Sprite* walk[3][WALK] = {};
+	const Sprite* attack[3][ATTACK] = {};
+
+	void Load(const Atlas& atlas, const std::string& id, bool withAttack);
+	// moving: walk cycle driven by walkT; standing: breathing driven by idleT
+	const Sprite* Pick(Facing f, bool moving, float walkT, float idleT) const;
+	// progress: 0..1 through the swing
+	const Sprite* Attack(Facing f, float progress) const;
+};
+
 struct Camera
 {
 	float x = 0.f, y = 0.f;         // iso pixel position at the screen center
