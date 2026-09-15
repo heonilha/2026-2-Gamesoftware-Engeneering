@@ -171,7 +171,7 @@ namespace WorldView
 				{
 					if (sr.drawn && l < sr.r && l + o.sprite->w > sr.l && t < sr.b && t + o.sprite->h > sr.t)
 					{
-						c.a = 0.45f;
+						c.a = 0.32f;
 						break;
 					}
 				}

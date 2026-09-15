@@ -89,6 +89,8 @@ private:
 	void BuildTextures(Renderer* renderer);
 	void UploadMask(Renderer* renderer);
 	bool OnBridge(float x, float y) const;
+	// BFS over tile centers using only Blocked(); seen[t] = 1 for tiles reachable from the start.
+	void CollisionReachable(float startX, float startY, std::vector<unsigned char>& seen) const;
 
 	int m_Size = 128;
 	int m_MaskN = 128 * MASK_RES;

@@ -230,7 +230,7 @@ void World::BuildField(Renderer* renderer, const Atlas& atlas, uint32_t seed, in
 			return;
 		const int t = T(x, y);
 		block[t] = B_NONE;
-		if (water[t] && Mask(3, x + 0.5f, y + 0.5f) < 0.75f)
+		if (water[t] && Mask(3, x + 0.5f, y + 0.5f) < 0.9f)
 		{
 			// shallow shore: fill it in with sand rather than laying a lone plank on the beach
 			for (int my = y * MASK_RES - 1; my <= (y + 1) * MASK_RES; ++my)
@@ -661,6 +661,52 @@ void World::BuildField(Renderer* renderer, const Atlas& atlas, uint32_t seed, in
 		}
 	}
 
+	// ---- seal --------------------------------------------------------------------
+	// The tile grid is conservative: a tile counts as water if any of its texels is wet, so a
+	// dry sandbar inside a "water" tile can be walkable for the real collision test while no path
+	// reaches it. Walk the finished map with the runtime collision check from the player start and
+	// flood every unreachable walkable spot (water tiles become water, anything else gets a bush).
+	{
+		const float px = spx + 0.5f, py = spy + 1.0f;
+		std::vector<unsigned char> seen;
+		for (int pass = 0; pass < 4; ++pass)
+		{
+			CollisionReachable(px, py, seen);
+			int sealed = 0;
+			for (int ty = 0; ty < S; ++ty)
+			{
+				for (int tx = 0; tx < S; ++tx)
+				{
+					const int t = T(tx, ty);
+					if (seen[t] || Blocked(tx + 0.5f, ty + 0.5f, 0.3f))
+						continue;
+					if (tx < 3 || ty < 3 || tx >= S - 3 || ty >= S - 3)
+						continue;   // outside the playable area (the edge check blocks it anyway)
+					if (water[t] || maxWater(tx, ty) > 0.2f)
+					{
+						for (int my = ty * MASK_RES; my < (ty + 1) * MASK_RES; ++my)
+							for (int mx = tx * MASK_RES; mx < (tx + 1) * MASK_RES; ++mx)
+							{
+								float& a = m_Mask[3][(size_t)my * NM + mx];
+								a = std::max(a, 0.62f);
+							}
+					}
+					else
+					{
+						const int bi = addObject(bushes[(int)(rnd() * 3) % 3], tx + 0.5f, ty + 0.5f, Shape::Circle, 0.45f, 0.f);
+						if (bi >= 0)
+							m_Objects[bi].sway = 0.8f;
+						m_Open[t] = 0;
+					}
+					++sealed;
+				}
+			}
+			out.filledPockets += sealed;
+			if (sealed == 0)
+				break;
+		}
+	}
+
 	// ---- textures -------------------------------------------------------------
 	UploadMask(renderer);
 	std::vector<unsigned char> mp((size_t)S * S * 4);
@@ -702,12 +748,11 @@ void World::BuildField(Renderer* renderer, const Atlas& atlas, uint32_t seed, in
 		<< ", chests " << out.chests.size() << "\n";
 }
 
-int World::CountUnreachableWalkable(float startX, float startY, int* walkableOut) const
+void World::CollisionReachable(float startX, float startY, std::vector<unsigned char>& seen) const
 {
 	const int S = m_Size;
 	const float r = 0.3f;
-	std::vector<unsigned char> seen((size_t)S * S, 0);
-	auto walk = [&](int tx, int ty) { return tx >= 0 && ty >= 0 && tx < S && ty < S && !Blocked(tx + 0.5f, ty + 0.5f, r); };
+	seen.assign((size_t)S * S, 0);
 	std::queue<int> q;
 	const int st = (int)startY * S + (int)startX;
 	seen[st] = 1;
@@ -721,7 +766,9 @@ int World::CountUnreachableWalkable(float startX, float startY, int* walkableOut
 		for (const auto& d : nb)
 		{
 			const int nx = x + d[0], ny = y + d[1];
-			if (!walk(nx, ny) || seen[(size_t)ny * S + nx])
+			if (nx < 0 || ny < 0 || nx >= S || ny >= S || seen[(size_t)ny * S + nx])
+				continue;
+			if (Blocked(nx + 0.5f, ny + 0.5f, r))
 				continue;
 			// the step between the two centers must be passable as well
 			if (Blocked(x + 0.5f + d[0] * 0.5f, y + 0.5f + d[1] * 0.5f, r))
@@ -730,12 +777,19 @@ int World::CountUnreachableWalkable(float startX, float startY, int* walkableOut
 			q.push(ny * S + nx);
 		}
 	}
+}
+
+int World::CountUnreachableWalkable(float startX, float startY, int* walkableOut) const
+{
+	const int S = m_Size;
+	std::vector<unsigned char> seen;
+	CollisionReachable(startX, startY, seen);
 	int walkable = 0, unreachable = 0;
 	for (int ty = 3; ty < S - 3; ++ty)
 	{
 		for (int tx = 3; tx < S - 3; ++tx)
 		{
-			if (!walk(tx, ty))
+			if (Blocked(tx + 0.5f, ty + 0.5f, 0.3f))
 				continue;
 			++walkable;
 			if (!seen[(size_t)ty * S + tx])
