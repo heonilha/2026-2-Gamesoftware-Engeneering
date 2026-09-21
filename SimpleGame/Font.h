@@ -8,9 +8,10 @@
 
 struct HDC__;
 struct HFONT__;
+struct HBITMAP__;
 
-// Runtime glyph atlas: any character (incl. Hangul) is rasterized on first use with
-// GDI's anti-aliased GetGlyphOutline and packed into a GL texture.
+// Runtime glyph atlas: any character (incl. Hangul) is rasterized on first use by drawing it
+// with GDI's hinted TextOut into a scratch DIB, then packed into a GL texture.
 class Font
 {
 public:
@@ -42,6 +43,10 @@ private:
 	HDC__* m_DC = nullptr;
 	HFONT__* m_Font = nullptr;
 	void* m_OldFont = nullptr;
+	HBITMAP__* m_Dib = nullptr;
+	void* m_OldBitmap = nullptr;
+	unsigned char* m_DibBits = nullptr;
+	int m_Cell = 0;
 
 	Texture m_Tex;
 	int m_AtlasSize = 1024;

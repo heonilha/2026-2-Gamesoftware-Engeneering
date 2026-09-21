@@ -13,8 +13,12 @@ Font::~Font()
 	{
 		if (m_OldFont)
 			SelectObject(m_DC, (HGDIOBJ)m_OldFont);
+		if (m_OldBitmap)
+			SelectObject(m_DC, (HGDIOBJ)m_OldBitmap);
 		DeleteDC(m_DC);
 	}
+	if (m_Dib)
+		DeleteObject(m_Dib);
 	if (m_Font)
 		DeleteObject(m_Font);
 }
@@ -29,6 +33,24 @@ bool Font::Create(Renderer* renderer, const wchar_t* face, int pixelHeight, bool
 	if (!m_DC || !m_Font)
 		return false;
 	m_OldFont = SelectObject(m_DC, m_Font);
+
+	// Scratch surface a glyph is drawn into; generous padding keeps overhangs inside.
+	m_Cell = pixelHeight * 3;
+	BITMAPINFO bi = {};
+	bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+	bi.bmiHeader.biWidth = m_Cell;
+	bi.bmiHeader.biHeight = -m_Cell;
+	bi.bmiHeader.biPlanes = 1;
+	bi.bmiHeader.biBitCount = 32;
+	bi.bmiHeader.biCompression = BI_RGB;
+	void* bits = nullptr;
+	m_Dib = CreateDIBSection(m_DC, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+	if (!m_Dib)
+		return false;
+	m_DibBits = static_cast<unsigned char*>(bits);
+	m_OldBitmap = SelectObject(m_DC, m_Dib);
+	SetBkMode(m_DC, TRANSPARENT);
+	SetTextColor(m_DC, RGB(255, 255, 255));
 
 	TEXTMETRICW tm;
 	GetTextMetricsW(m_DC, &tm);
@@ -47,52 +69,71 @@ const Font::Glyph& Font::GetGlyph(wchar_t ch)
 		return it->second;
 
 	Glyph g;
-	GLYPHMETRICS gm;
-	const MAT2 identity = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
-	DWORD size = GetGlyphOutlineW(m_DC, ch, GGO_GRAY8_BITMAP, &gm, 0, nullptr, &identity);
-	if (size != GDI_ERROR)
-	{
-		g.advance = (float)gm.gmCellIncX;
-		const int w = (int)gm.gmBlackBoxX;
-		const int h = (int)gm.gmBlackBoxY;
-		if (size > 0 && w > 0 && h > 0)
-		{
-			std::vector<unsigned char> buf(size);
-			GetGlyphOutlineW(m_DC, ch, GGO_GRAY8_BITMAP, &gm, size, buf.data(), &identity);
-			const int pitch = (w + 3) & ~3;
+	SIZE ext;
+	if (GetTextExtentPoint32W(m_DC, &ch, 1, &ext))
+		g.advance = (float)ext.cx;
 
-			if (m_PenX + w + 1 >= m_AtlasSize)
+	// GetGlyphOutline(GGO_GRAY8) drops thin stems in some syllables (e.g. the vertical of
+	// the vowel in 밭/같), so render with the regular hinted text path instead.
+	const int pad = m_PixelHeight;
+	std::fill(m_DibBits, m_DibBits + (size_t)m_Cell * m_Cell * 4, (unsigned char)0);
+	TextOutW(m_DC, pad, pad, &ch, 1);
+	GdiFlush();
+
+	int x0 = m_Cell, y0 = m_Cell, x1 = -1, y1 = -1;
+	auto coverage = [&](int x, int y) {
+		const unsigned char* p = &m_DibBits[((size_t)y * m_Cell + x) * 4];
+		return std::max(p[0], std::max(p[1], p[2]));
+	};
+	for (int y = 0; y < m_Cell; ++y)
+	{
+		for (int x = 0; x < m_Cell; ++x)
+		{
+			if (coverage(x, y))
 			{
-				m_PenX = 1;
-				m_PenY += m_RowH + 1;
-				m_RowH = 0;
+				x0 = std::min(x0, x);
+				x1 = std::max(x1, x);
+				y0 = std::min(y0, y);
+				y1 = std::max(y1, y);
 			}
-			if (m_PenY + h + 1 < m_AtlasSize)
+		}
+	}
+	if (x1 >= x0)
+	{
+		const int w = x1 - x0 + 1;
+		const int h = y1 - y0 + 1;
+		if (m_PenX + w + 1 >= m_AtlasSize)
+		{
+			m_PenX = 1;
+			m_PenY += m_RowH + 1;
+			m_RowH = 0;
+		}
+		if (m_PenY + h + 1 < m_AtlasSize)
+		{
+			// Mild gamma lift so 1px anti-aliased stems stay legible; stored as premultiplied white.
+			std::vector<unsigned char> rgba((size_t)w * h * 4);
+			for (int y = 0; y < h; ++y)
 			{
-				// GGO_GRAY8 coverage is 0..64; store as premultiplied white.
-				std::vector<unsigned char> rgba((size_t)w * h * 4);
-				for (int y = 0; y < h; ++y)
+				for (int x = 0; x < w; ++x)
 				{
-					for (int x = 0; x < w; ++x)
-					{
-						const int v = std::min(255, buf[(size_t)y * pitch + x] * 255 / 64);
-						unsigned char* p = &rgba[((size_t)y * w + x) * 4];
-						p[0] = p[1] = p[2] = p[3] = (unsigned char)v;
-					}
+					const float c = coverage(x0 + x, y0 + y) / 255.f;
+					const unsigned char v = (unsigned char)(std::pow(c, 0.75f) * 255.f + 0.5f);
+					unsigned char* p = &rgba[((size_t)y * w + x) * 4];
+					p[0] = p[1] = p[2] = p[3] = v;
 				}
-				m_Renderer->UpdateTexture(m_Tex, m_PenX, m_PenY, w, h, rgba.data());
-				const float inv = 1.f / m_AtlasSize;
-				g.u0 = m_PenX * inv;
-				g.v0 = m_PenY * inv;
-				g.u1 = (m_PenX + w) * inv;
-				g.v1 = (m_PenY + h) * inv;
-				g.w = w;
-				g.h = h;
-				g.ox = gm.gmptGlyphOrigin.x;
-				g.oy = gm.gmptGlyphOrigin.y;
-				m_PenX += w + 1;
-				m_RowH = std::max(m_RowH, h);
 			}
+			m_Renderer->UpdateTexture(m_Tex, m_PenX, m_PenY, w, h, rgba.data());
+			const float inv = 1.f / m_AtlasSize;
+			g.u0 = m_PenX * inv;
+			g.v0 = m_PenY * inv;
+			g.u1 = (m_PenX + w) * inv;
+			g.v1 = (m_PenY + h) * inv;
+			g.w = w;
+			g.h = h;
+			g.ox = x0 - pad;
+			g.oy = pad + m_Ascent - y0;
+			m_PenX += w + 1;
+			m_RowH = std::max(m_RowH, h);
 		}
 	}
 	return m_Glyphs.emplace(ch, g).first->second;

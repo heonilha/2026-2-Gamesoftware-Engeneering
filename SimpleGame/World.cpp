@@ -323,7 +323,7 @@ void World::BuildVillage(Renderer* renderer, const Atlas& atlas, const std::vect
 	prop("bus_sign", 18.8f, 81.2f, Shape::Circle, 0.18f, 0.f, false, false);
 	prop("bench", 17.4f, 82.6f, Shape::Box, 0.7f, 0.25f, false, false);
 	prop("sign_farm", 68.2f, 60.2f, Shape::Circle, 0.18f, 0.f, false, false);
-	prop("sign_pond", 63.2f, 67.5f, Shape::Circle, 0.18f, 0.f, false, true);
+	prop("sign_pond", 63.2f, 67.5f, Shape::Circle, 0.18f, 0.f, false, false);
 	// shop front
 	prop("crate_apple", 69.2f, 50.3f, Shape::Box, 0.35f, 0.35f, false, false);
 	prop("crate_cabbage", 68.4f, 49.4f, Shape::Box, 0.35f, 0.35f, false, false);

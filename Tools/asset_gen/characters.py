@@ -300,7 +300,7 @@ def face_front(a, d, b, expr='normal'):
         a.stroke(path((45.8, 61.8 + b), ((47.0, 60.6 + b), (49.0, 62.4 + b), (50.2, 61.0 + b))), 0.95, (132, 64, 66))
     else:
         a.stroke(path((45.6, 61.0 + b), ((46.9, 62.4 + b), (49.1, 62.4 + b), (50.4, 61.0 + b))), 0.95, (132, 64, 66))
-    for bx in (35.5, 60.5):
+    for bx in ((35.5, 60.5) if d.get('blush') else ()):
         a.paint(a.ellipse(bx, 57.2 + b, 4.0, 2.1), (255, 128, 128), 0.5 if expr == 'happy' else 0.32)
         if expr == 'happy':
             for k in (-1.5, 0.0, 1.5):
@@ -343,7 +343,8 @@ def face_side(a, d, b):
                  1.5 if d.get('thick_brows') else 1.0, bc)
     eye(a, ex, ey, d, -1, narrow=True)
     a.stroke(path((29.6, 61.0 + b), ((30.6, 61.9 + b), (32.2, 62.0 + b), (33.2, 61.2 + b))), 0.9, (132, 64, 66))
-    a.paint(a.ellipse(36.5, 57.4 + b, 3.4, 1.9), (255, 128, 128), 0.3)
+    if d.get('blush'):
+        a.paint(a.ellipse(36.5, 57.4 + b, 3.4, 1.9), (255, 128, 128), 0.3)
     ear = a.ellipse(52.5, 52.5 + b, 3.2, 4.4)
     a.part(ear, skin, shade=sh(skin), shade_off=1.0, line=ln(skin), lw=0.6)
     if 'glasses' in d.get('extras', []):
@@ -865,19 +866,19 @@ CAST = {
                   extras=['glasses', 'mustache', 'wrinkles'], thick_brows=True, wide=True),
     'sohee': dict(skin=(253, 230, 214), hair=(132, 78, 58), hair_style='long', eye=(120, 78, 58),
                   top=(246, 238, 222), top_style='apron', inner=(246, 238, 222), apron=(98, 152, 116),
-                  bottom=(92, 112, 158), shoes=(186, 116, 92)),
+                  bottom=(92, 112, 158), shoes=(186, 116, 92), blush=True),
     'deokbae': dict(skin=(228, 184, 146), hair=(48, 42, 46), hair_style='straw', hat='straw', eye=(70, 56, 50), eyes='soft',
                     top=(74, 104, 146), top_style='overalls', inner=(204, 194, 170), sleeve=(204, 194, 170),
                     bottom=(74, 104, 146), shoes=(76, 100, 78), boots=True, extras=['towel'], thick_brows=True, wide=True),
     'sunja': dict(skin=(244, 212, 188), hair=(190, 184, 196), hair_style='perm', eye=(90, 70, 60), eyes='smile',
                   top=(234, 150, 172), top_style='blouse', bottom=(128, 96, 158), bottom_style='momppae',
-                  shoes=(232, 230, 224), extras=['wrinkles'], sleeve_len=0.75),
+                  shoes=(232, 230, 224), extras=['wrinkles'], sleeve_len=0.75, blush=True),
     'kid': dict(skin=(252, 224, 200), hair=(66, 50, 44), hair_style='cap', hat='cap', eye=(70, 60, 50),
                 top=(244, 202, 84), top_style='tee', bottom=(76, 110, 170), bottom_style='shorts', shoes=(226, 84, 70),
                 sleeve_len=0.6, scale=0.8),
     'woman': dict(skin=(250, 222, 204), hair=(54, 44, 52), hair_style='bob', eye=(80, 60, 60),
                   top=(214, 188, 156), top_style='jacket', inner=(250, 248, 244), bottom=(64, 74, 108),
-                  bottom_style='skirt', shoes=(96, 64, 56)),
+                  bottom_style='skirt', shoes=(96, 64, 56), blush=True),
     'man': dict(skin=(240, 206, 178), hair=(40, 38, 44), hair_style='short', eye=(60, 56, 60), eyes='soft',
                 top=(112, 146, 112), top_style='tee', bottom=(70, 70, 80), shoes=(80, 66, 60),
                 extras=['glasses', 'strap'], sleeve_len=0.62),

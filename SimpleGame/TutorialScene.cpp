@@ -977,7 +977,7 @@ void TutorialScene::DrawDialogue()
 	if (!d.node)
 		return;
 	const float W = (float)m_R->Width(), H = (float)m_R->Height();
-	const float px = 48.f, pw = W - 96.f, ph = 184.f;
+	const float px = 48.f, pw = W - 96.f, ph = 212.f;
 	const float boxIn = EaseOut(d.boxT / 0.25f);
 	const float py = H - ph - 26.f + (1.f - boxIn) * 30.f;
 	const bool portrait = !d.portraitKey.empty();
@@ -1059,7 +1059,12 @@ void TutorialScene::DrawDialogue()
 		const std::wstring hint = L"W/S 선택 · SPACE 결정";
 		m_Small.Draw(hint, px + pw - 44.f - m_Small.Measure(hint), py + ph - 38.f, Color(0.75f, 0.74f, 0.72f, 0.9f));
 
-		const float cw = 600.f, ch = 54.f, gap = 10.f;
+		// wide enough for the longest reply: tone chip + text + padding
+		float cw = 640.f;
+		for (const DialogueChoice& c : d.node->choices)
+			cw = std::max(cw, 28.f + m_SmallBold.Measure(ToneLabel(c.tone)) + 20.f + m_Text.Measure(c.text) + 32.f);
+		cw = std::min(cw, W - 56.f - 90.f);
+		const float ch = 58.f, gap = 10.f;
 		const float cx = W - 56.f - cw;
 		const float cy0 = py - 40.f - n * (ch + gap);
 		for (int i = 0; i < n; ++i)

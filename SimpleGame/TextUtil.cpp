@@ -37,8 +37,11 @@ namespace TextUtil
 		std::wstring w(n, L'\0');
 		MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n);
 		size_t pos = 0;
-		while ((pos = w.find(L"\n", pos)) != std::wstring::npos)
+		while ((pos = w.find(L"\\n", pos)) != std::wstring::npos)
+		{
 			w.replace(pos, 2, L"\n");
+			++pos;
+		}
 		return w;
 	}
 

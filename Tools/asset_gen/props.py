@@ -696,12 +696,13 @@ def lamp():
     return a.image(), (cx, by - 1), (0.3, 0.3)
 
 
-def signpost(text, arrow=True, color=(186, 138, 92)):
+def signpost(text, arrow=True, color=(186, 138, 92), left=False):
     a = Art(110, 100)
     cx, by = 55, 94
     a.paint(a.blur(a.ellipse(cx + 6, by, 12, 4), 1.2), SHADOW, 0.3)
     a.part(a.rrect(cx - 3, by - 62, cx + 3, by, 1.2), color, shade=sh(color), shade_off=1, line=ln(color), lw=0.6)
-    board = a.poly([(cx - 46, by - 78), (cx + 36, by - 78), (cx + 48, by - 66), (cx + 36, by - 54), (cx - 46, by - 54)] if arrow else
+    s = -1 if left else 1  # which way the arrow tip points
+    board = a.poly([(cx - 46 * s, by - 78), (cx + 36 * s, by - 78), (cx + 48 * s, by - 66), (cx + 36 * s, by - 54), (cx - 46 * s, by - 54)] if arrow else
                    [(cx - 46, by - 78), (cx + 46, by - 78), (cx + 46, by - 54), (cx - 46, by - 54)])
     a.part(board, lighter(color, 0.15), shade=sh(color), shade_off=1.5, hi=lighter(color, 0.35), hi_off=0.8, line=ln(color), lw=0.8)
     img = Image.new('RGBA', (a.W, a.H), (0, 0, 0, 0))
@@ -709,7 +710,7 @@ def signpost(text, arrow=True, color=(186, 138, 92)):
     font = ImageFont.truetype(FONT_B, int(15 * a.ss))
     bb = d.textbbox((0, 0), text, font=font)
     tw = bb[2] - bb[0]
-    d.text(((cx - 4) * a.ss - tw / 2 - bb[0], (by - 66) * a.ss - (bb[3] - bb[1]) / 2 - bb[1]), text, font=font, fill=(80, 50, 34, 255))
+    d.text(((cx - (4 * s if arrow else 0)) * a.ss - tw / 2 - bb[0], (by - 66) * a.ss - (bb[3] - bb[1]) / 2 - bb[1]), text, font=font, fill=(80, 50, 34, 255))
     a.composite_layer(img)
     a.outline(0.9, OUTL)
     return a.image(), (cx, by - 1), (0.3, 0.3)
@@ -1291,7 +1292,7 @@ PROP_TASKS = [
     ('lamp', 'lamp', ()),
     ('sign_village', 'signpost', ('햇살마을',)),
     ('sign_farm', 'signpost', ('논밭', True)),
-    ('sign_pond', 'signpost', ('연못', True)),
+    ('sign_pond', 'signpost', ('연못', True), {'left': True}),
     ('sign_field', 'signpost', ('사냥터', True)),
     ('bus_sign', 'bus_sign', ()),
     ('tree_a', 'tree_round', (1, 'green')),
