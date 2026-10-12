@@ -14,7 +14,7 @@ namespace
 {
 	const float BTN_W = 360.f, BTN_H = 54.f, BTN_GAP = 14.f;
 
-	// the extra "continue" button shifts the menu up so the description clears the key hints
+	// keeps the description line clear of the key hints however many buttons there are
 	float MenuTop(float H, int count)
 	{
 		return H * 0.5f + 10.f - std::max(0, count - 3) * (BTN_H + BTN_GAP);
@@ -33,8 +33,7 @@ TitleScene::TitleScene(GameContext& ctx, uint32_t seed)
 			label += L" · Lv." + std::to_wstring(saved.level);
 		m_Menu.push_back({ label, L"저장된 캐릭터로 뒷산 사냥을 계속합니다.", SceneId::Continue });
 	}
-	m_Menu.push_back({ L"튜토리얼부터 시작", hasSave ? L"처음부터 새로 시작합니다. 기존 저장은 덮어씁니다." : L"햇살마을에 이사 와서 이웃들과 첫인사를 나눕니다.", SceneId::Tutorial });
-	m_Menu.push_back({ L"레벨 1 · 뒷산 사냥터", hasSave ? L"레벨 1 캐릭터로 새로 사냥합니다. 기존 저장은 덮어씁니다." : L"매번 새로 생성되는 뒷산에서 몬스터를 사냥하고 스탯을 키웁니다.", SceneId::Field });
+	m_Menu.push_back({ L"새로하기", hasSave ? L"처음부터 새로 시작합니다. 기존 저장은 덮어씁니다." : L"햇살마을에 이사 와서 이웃들과 인사하고, 뒷산 사냥터로 향합니다.", SceneId::Tutorial });
 	m_Menu.push_back({ L"게임 종료", L"다음에 또 만나요!", SceneId::Quit });
 
 	const FieldDef& f = ctx.rpg.Field();

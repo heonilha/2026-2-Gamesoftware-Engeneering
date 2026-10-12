@@ -35,8 +35,9 @@ bool Game::InField() const
 	return dynamic_cast<FieldScene*>(m_Scene.get()) != nullptr;
 }
 
-// Progression only matters in the hunting field (the tutorial always starts fresh), so the
-// save is written while hunting and whenever the field is left.
+// One continuous run: "new game" plays the village tutorial, whose mountain gate leads into
+// the hunting field with the same character. The save is written from the field onward, so a
+// save existing means the tutorial is done and "continue" goes straight to the field.
 void Game::SaveProgress()
 {
 	if (!m_SaveEnabled || !m_Ready || !InField())
@@ -130,7 +131,7 @@ std::unique_ptr<Scene> Game::CreateScene(SceneId id)
 	switch (id)
 	{
 	case SceneId::Tutorial:
-		m_Ctx.player.Reset();
+		m_Ctx.player.Reset();   // new game
 		return std::make_unique<TutorialScene>(m_Ctx);
 	case SceneId::Continue:
 		if (!SaveData::Load(m_Ctx.player))
@@ -189,13 +190,12 @@ void Game::Update(float dt)
 				m_Quit = true;
 				return;
 			}
-			if (m_Pending == SceneId::Field && dynamic_cast<FieldScene*>(m_Scene.get()) == nullptr)
-				m_Ctx.player.Reset();   // entering the hunting field starts a fresh level-1 character
 			m_Scene.reset();
 			m_Scene = CreateScene(m_Pending);
 			JsonWriter e = m_Ctx.monitor.BeginEvent("scene.enter");
 			e.Field("scene", m_Scene->MonitorName());
 			m_Ctx.monitor.Send(e);
+			SaveProgress();   // arriving from the village creates the save right away
 			m_Pending = SceneId::None;
 			m_FadeOut = 0.f;
 			m_FadeIn = 1.f;

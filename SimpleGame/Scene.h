@@ -2,7 +2,7 @@
 
 #include "Context.h"
 
-// Continue: hunting field with the saved character instead of a fresh level-1 one.
+// Tutorial starts a new game; Field follows it with the same character; Continue loads the save.
 enum class SceneId { None, Title, Tutorial, Field, Continue, Quit };
 
 // A game screen (title, tutorial village, hunting field). Scenes never switch themselves;
