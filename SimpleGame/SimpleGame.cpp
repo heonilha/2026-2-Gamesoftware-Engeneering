@@ -92,6 +92,9 @@ int main(int argc, char** argv)
 	unsigned long seed = 0;
 	bool hasSeed = false;
 	int mapCheck = 0;
+	// --monitor host:port | off, --world <id>: where the live state feed goes (Tools/monitor)
+	std::string monitor = "127.0.0.1:7770";
+	std::string worldId = "haetsal";
 	for (int i = 1; i + 1 < argc; ++i)
 	{
 		if (strcmp(argv[i], "--shot") == 0)
@@ -107,6 +110,10 @@ int main(int argc, char** argv)
 		}
 		else if (strcmp(argv[i], "--mapcheck") == 0)
 			mapCheck = atoi(argv[++i]);
+		else if (strcmp(argv[i], "--monitor") == 0)
+			monitor = argv[++i];
+		else if (strcmp(argv[i], "--world") == 0)
+			worldId = argv[++i];
 	}
 
 	glutInit(&argc, argv);
@@ -156,6 +163,13 @@ int main(int argc, char** argv)
 	}
 
 	g_Game = new Game(g_Renderer);
+	if (g_ShotPath.empty() && monitor != "off")
+	{
+		const size_t colon = monitor.rfind(':');
+		const std::string host = colon == std::string::npos ? monitor : monitor.substr(0, colon);
+		const int port = colon == std::string::npos ? 7770 : atoi(monitor.c_str() + colon + 1);
+		g_Game->ConfigureMonitor(host, port, worldId);
+	}
 
 	if (!g_ShotPath.empty())
 	{

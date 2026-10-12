@@ -46,6 +46,8 @@ public:
 	void Update(float dt) override;
 	void Render() override;
 	void SetupDebug(int scene) override;
+	const char* MonitorName() const override { return "village"; }
+	void ReportZones(JsonWriter& w) const override;
 
 private:
 	enum class Mode { Explore, Dialogue, Summary };
@@ -93,6 +95,7 @@ private:
 	void EndDialogue();
 	void Choose(const DialogueChoice& c);
 	void RunAction(const std::string& action, int npc);
+	void RunActionImpl(const std::string& action, int npc);
 	std::wstring BuildSummary() const;
 	void PushToast(const std::wstring& text, const Color& accent, bool heart);
 

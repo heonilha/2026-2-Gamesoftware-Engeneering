@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>월드 모니터</title>
+<style>
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f8f9fb; --line: #e3e6eb; --ink: #1d2230;
+  --ink-2: #5a6273; --ink-3: #8a91a0; --accent: #d98a1c; --accent-soft: #fbefd9;
+  --ok: #2f9e5b; --ok-soft: #e1f4e8; --warn: #c98a12; --warn-soft: #fbf0d6; --bad: #d0473f; --bad-soft: #fbe4e2;
+  --info: #3c74c4; --info-soft: #e2ecfa; --pink: #d9547f; --pink-soft: #fbe3eb; --muted-soft: #eceef2;
+  --map-ground: #e9efe2; --map-edge: #c9d3bd; --shadow: 0 1px 2px rgba(20, 24, 36, .06), 0 2px 8px rgba(20, 24, 36, .04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12141a; --panel: #1a1d25; --panel-2: #20242e; --line: #2c313d; --ink: #e8eaf0;
+    --ink-2: #a9afbd; --ink-3: #737a8a; --accent: #f0a73a; --accent-soft: #3a2e1a;
+    --ok: #4cc27c; --ok-soft: #173325; --warn: #e4ad3a; --warn-soft: #3a2f16; --bad: #f06a60; --bad-soft: #3d1e1c;
+    --info: #6aa0ee; --info-soft: #1b2a42; --pink: #f07aa0; --pink-soft: #3b1f2a; --muted-soft: #272b35;
+    --map-ground: #1f2a1e; --map-edge: #34452f; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12141a; --panel: #1a1d25; --panel-2: #20242e; --line: #2c313d; --ink: #e8eaf0;
+  --ink-2: #a9afbd; --ink-3: #737a8a; --accent: #f0a73a; --accent-soft: #3a2e1a;
+  --ok: #4cc27c; --ok-soft: #173325; --warn: #e4ad3a; --warn-soft: #3a2f16; --bad: #f06a60; --bad-soft: #3d1e1c;
+  --info: #6aa0ee; --info-soft: #1b2a42; --pink: #f07aa0; --pink-soft: #3b1f2a; --muted-soft: #272b35;
+  --map-ground: #1f2a1e; --map-edge: #34452f; --shadow: none;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 14px/1.45 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+.num, td.num, .tile .v { font-variant-numeric: tabular-nums; }
+header.top {
+  position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 12px 24px;
+}
+header.top h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
+header.top .meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ink-2); font-size: 12.5px; margin-left: auto; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.ok { color: var(--ok); background: var(--ok-soft); }
+.pill.warn { color: var(--warn); background: var(--warn-soft); }
+.pill.bad { color: var(--bad); background: var(--bad-soft); }
+.pill.muted { color: var(--ink-3); background: var(--muted-soft); }
+button.theme { border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2); border-radius: 6px; padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+main { max-width: 1480px; margin: 0 auto; padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; }
+@media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { main, header.top { padding-left: 16px; padding-right: 16px; } }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: var(--shadow); }
+.tile .k { color: var(--ink-2); font-size: 12px; }
+.tile .v { font-size: 24px; font-weight: 700; letter-spacing: -.02em; margin-top: 2px; }
+.tile .v small { font-size: 14px; color: var(--ink-3); font-weight: 600; }
+.tile .s { color: var(--ink-3); font-size: 11.5px; }
+.empty { background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; padding: 28px; color: var(--ink-2); text-align: center; }
+.empty code { background: var(--panel-2); padding: 1px 6px; border-radius: 4px; }
+section.world { margin-bottom: 26px; }
+.world-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 10px; }
+.world-head h2 { font-size: 18px; margin: 0; }
+.world-head .id { color: var(--ink-3); font-size: 12.5px; font-family: ui-monospace, Consolas, monospace; }
+.world-head .info { color: var(--ink-2); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.player-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+.player-strip .lv { font-weight: 700; }
+.bar { position: relative; height: 8px; border-radius: 4px; background: var(--muted-soft); overflow: hidden; min-width: 80px; }
+.bar > i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+.labeled-bar { display: flex; align-items: center; gap: 8px; }
+.labeled-bar .bar { width: 120px; }
+.zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 14px; }
+@media (max-width: 640px) { .zones { grid-template-columns: minmax(0, 1fr); } }
+.zone { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.zone.inactive { opacity: .72; }
+.zone.wide { grid-column: 1 / -1; }
+.zone-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.zone-head h3 { margin: 0; font-size: 15px; }
+.kind { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; }
+.kind.village { color: var(--accent); background: var(--accent-soft); }
+.kind.field { color: var(--bad); background: var(--bad-soft); }
+.zone-head .pill { margin-left: auto; }
+.zone-body { padding: 12px 14px 14px; display: grid; gap: 12px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.stat { background: var(--panel-2); border-radius: 8px; padding: 7px 10px; }
+.stat .k { font-size: 11.5px; color: var(--ink-2); }
+.stat .v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .v small { font-size: 12px; color: var(--ink-3); font-weight: 600; }
+.stat .s { font-size: 11px; color: var(--ink-3); }
+.quest { font-size: 12.5px; color: var(--ink-2); }
+.quest b { color: var(--ink); }
+.split { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 640px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.map { width: 100%; height: auto; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--ink-2); margin-top: 4px; }
+.legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 4px; vertical-align: -0.5px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { text-align: left; font-weight: 600; color: var(--ink-3); font-size: 11.5px; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; }
+td.mem { white-space: normal; color: var(--ink-2); max-width: 220px; }
+.chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; color: var(--c); background: var(--cs); }
+.aff { display: inline-flex; align-items: center; gap: 6px; }
+.aff .bar { width: 56px; min-width: 56px; height: 6px; }
+.types { display: grid; gap: 6px; }
+.type-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 72px; gap: 8px; align-items: center; font-size: 12.5px; }
+.type-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.type-row .nm small { color: var(--ink-3); }
+.type-row .ct { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.type-row .bar { height: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+details summary { cursor: pointer; color: var(--ink-2); font-size: 12.5px; user-select: none; }
+details[open] summary { margin-bottom: 6px; }
+aside .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); position: sticky; top: 72px; }
+aside h2 { font-size: 14px; margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+aside select { margin-left: auto; font: inherit; font-size: 12px; background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; }
+.log { list-style: none; margin: 0; padding: 6px 0; max-height: calc(100vh - 150px); overflow-y: auto; font-size: 12.5px; }
+.log li { padding: 5px 14px; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
+.log li .t { color: var(--ink-3); font-variant-numeric: tabular-nums; font-size: 11.5px; padding-top: 1px; }
+.log li .w { color: var(--ink-3); font-size: 11px; }
+.log li.warn .msg { color: var(--warn); }
+.log li.sys .msg { color: var(--info); }
+.foot { color: var(--ink-3); font-size: 11.5px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>월드 모니터</h1>
+  <span id="conn" class="pill muted">연결 중</span>
+  <div class="meta">
+    <span id="traffic">–</span>
+    <span id="uptime"></span>
+    <button class="theme" id="themeBtn" type="button">테마</button>
+  </div>
+</header>
+<main>
+  <div>
+    <div class="tiles" id="tiles"></div>
+    <div id="worlds"></div>
+  </div>
+  <aside>
+    <div class="panel">
+      <h2>이벤트 로그 <select id="logFilter"><option value="">모든 월드</option></select></h2>
+      <ul class="log" id="log"></ul>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// Data source: Server-Sent Events from monitor_server.py, with polling as a fallback.
+// Opening this file directly (file://) talks to http://127.0.0.1:8080 unless ?server=... is given.
+// ---------------------------------------------------------------------------
+const params = new URLSearchParams(location.search);
+const BASE = params.get("server") || (location.protocol === "file:" ? "http://127.0.0.1:8080" : "");
+const openDetails = new Set();
+let state = null;
+let lastReceive = 0;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n, d = 0) => (n == null || isNaN(n) ? "–" : Number(n).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+function ago(sec) {
+  if (sec == null) return "–";
+  if (sec < 2) return "방금";
+  if (sec < 60) return `${Math.floor(sec)}초 전`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
+  return `${Math.floor(sec / 3600)}시간 전`;
+}
+function duration(sec) {
+  if (sec == null) return "–";
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return h ? `${h}시간 ${m}분` : m ? `${m}분 ${s}초` : `${s}초`;
+}
+const clock = (t) => { const d = new Date(t * 1000), p = (n) => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+
+// ---- theme toggle (per-viewer convenience only)
+(function () {
+  let saved = null;
+  try { saved = localStorage.getItem("monitor-theme"); } catch (e) {}
+  if (saved) document.documentElement.dataset.theme = saved;
+  $("themeBtn").addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme
+      ? document.documentElement.dataset.theme === "dark"
+      : matchMedia("(prefers-color-scheme: dark)").matches;
+    const next = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("monitor-theme", next); } catch (e) {}
+  });
+})();
+
+// ---- vocabularies
+const NPC_STATE = {
+  talking: ["대화 중", "--pink", "--pink-soft"], walking: ["이동 중", "--info", "--info-soft"],
+  resting: ["휴식", "--warn", "--warn-soft"], idle: ["대기", "--ink-2", "--muted-soft"],
+};
+const ROLE = { elder: "이장", neighbour: "이웃", walker: "주민" };
+const TONE = { friendly: "다정함", polite: "예의 바름", cold: "무뚝뚝함" };
+const MOB_STATE = {
+  idle: ["대기", "--ink-2", "--muted-soft"], wander: ["배회", "--ok", "--ok-soft"],
+  chase: ["추적", "--bad", "--bad-soft"], windup: ["공격 준비", "--bad", "--bad-soft"],
+  attack: ["공격", "--bad", "--bad-soft"], recover: ["회복", "--warn", "--warn-soft"],
+  stunned: ["기절", "--warn", "--warn-soft"], return: ["귀환", "--info", "--info-soft"],
+  dying: ["쓰러짐", "--ink-3", "--muted-soft"], dead: ["리스폰 대기", "--ink-3", "--muted-soft"],
+};
+const SCENE = { title: "타이틀", village: "마을", field: "사냥터", loading: "로딩" };
+const TYPE_COLORS = ["--ok", "--warn", "--bad", "--accent", "--info", "--pink"];
+const chip = (label, c, cs) => `<span class="chip" style="--c:var(${c});--cs:var(${cs})">${esc(label)}</span>`;
+const stateChip = (table, key) => { const s = table[key] || [key, "--ink-2", "--muted-soft"]; return chip(s[0], s[1], s[2]); };
+const bar = (frac, color) => `<div class="bar"><i style="width:${Math.max(0, Math.min(1, frac)) * 100}%;background:var(${color})"></i></div>`;
+const stat = (k, v, sub) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`;
+
+// ---- quarter-view minimap: world (x, y) -> diamond like the in-game camera
+function minimap(points, player, size) {
+  const S = size || Math.max(32, Math.ceil(Math.max(...points.map((p) => Math.max(p.x, p.y)), player ? Math.max(player.x, player.y) : 0, 1) / 16) * 16);
+  const P = (x, y) => [(x - y + S), (x + y) / 2];
+  const dia = [P(0, 0), P(S, 0), P(S, S), P(0, S)].map((p) => p.join(",")).join(" ");
+  const r = S / 55;
+  let dots = "";
+  for (const p of points) {
+    const [sx, sy] = P(p.x, p.y);
+    dots += `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${(r * (p.big ? 1.6 : 1)).toFixed(2)}" fill="${p.hollow ? "none" : `var(${p.c})`}" stroke="var(${p.c})" stroke-width="${(r * 0.4).toFixed(2)}"><title>${esc(p.label)}</title></circle>`;
+  }
+  if (player) {
+    const [sx, sy] = P(player.x, player.y);
+    dots += `<path d="M${sx} ${sy - r * 2.4} L${sx + r * 1.6} ${sy + r * 1.2} L${sx - r * 1.6} ${sy + r * 1.2} Z" fill="var(--ink)"><title>플레이어</title></path>`;
+  }
+  return `<svg class="map" viewBox="0 0 ${2 * S} ${S}" role="img" aria-label="구역 미니맵"><polygon points="${dia}" fill="var(--map-ground)" stroke="var(--map-edge)" stroke-width="${r * 0.5}"/>${dots}</svg>`;
+}
+
+// ---- zone cards
+function zoneStatus(z, world, now) {
+  if (z.active && world.status === "online") return `<span class="pill ok">실시간</span>`;
+  return `<span class="pill muted" title="플레이어가 다른 구역에 있으면 마지막으로 받은 상태를 보여 줍니다">마지막 상태 · ${ago(now - z.last_update)}</span>`;
+}
+
+function villageCard(z, world, now) {
+  const s = z.summary || {};
+  const npcs = z.npcs || [];
+  const points = npcs.map((n) => ({ x: n.x, y: n.y, c: (NPC_STATE[n.state] || NPC_STATE.idle)[1], big: n.role !== "walker", label: `${n.name} · ${(NPC_STATE[n.state] || [n.state])[0]}` }));
+  const rows = npcs.map((n) => {
+    const aff = n.affinity ?? 0;
+    const mem = n.memories && n.memories.length ? n.memories[n.memories.length - 1] : "";
+    return `<tr>
+      <td><b>${esc(n.name || n.id)}</b></td>
+      <td>${esc(ROLE[n.role] || n.role || "")}</td>
+      <td>${stateChip(NPC_STATE, n.state)}</td>
+      <td class="num">${fmt(n.x, 1)}, ${fmt(n.y, 1)}</td>
+      <td class="num">${fmt(n.player_dist, 1)}</td>
+      <td><span class="aff">${bar((aff + 10) / 20, aff >= 0 ? "--pink" : "--ink-3")}<span class="num">${aff > 0 ? "+" : ""}${aff}</span></span></td>
+      <td>${n.tone ? esc(TONE[n.tone] || n.tone) : `<span style="color:var(--ink-3)">–</span>`}</td>
+      <td>${n.quest_target ? (n.greeted ? chip("인사 완료", "--ok", "--ok-soft") : chip("미완료", "--ink-3", "--muted-soft")) : ""}</td>
+      <td class="mem" title="${esc((n.memories || []).join("\n"))}">${mem ? `「${esc(mem)}」 ${n.memories.length > 1 ? `<small>외 ${n.memories.length - 1}</small>` : ""}` : ""}</td>
+    </tr>`;
+  }).join("");
+  return `<article class="zone wide ${z.active ? "" : "inactive"}">
+    <div class="zone-head"><span class="kind village">마을</span><h3>${esc(z.name || z.id)}</h3>${zoneStatus(z, world, now)}</div>
+    <div class="zone-body">
+      <div class="stats">
+        ${stat("NPC", fmt(s.npcs), `주민 ${fmt(s.residents)} · 배회 ${fmt(s.walkers)}`)}
+        ${stat("대화 중", fmt(s.talking))}
+        ${stat("이동 중", fmt(s.walking))}
+        ${stat("인사", `${fmt(s.greeted)}<small> / ${fmt(s.greet_targets)}</small>`)}
+        ${stat("평균 호감도", fmt(s.avg_affinity, 1))}
+        ${stat("몬스터", fmt(s.mobs || 0))}
+      </div>
+      <div class="quest">퀘스트 ${fmt(s.quest_stage)}단계 · <b>${esc(s.quest || "–")}</b>${s.mode ? ` · 진행 상태 ${esc({ explore: "탐색", dialogue: "대화", summary: "결과 화면" }[s.mode] || s.mode)}` : ""}</div>
+      <div class="split">
+        <div>${minimap(points, z.player)}<div class="legend">${Object.entries(NPC_STATE).map(([, v]) => `<span style="--c:var(${v[1]})">${v[0]}</span>`).join("")}</div></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>이름</th><th>역할</th><th>상태</th><th class="num">위치</th><th class="num">거리</th><th>호감도</th><th>말투</th><th>인사</th><th>기억</th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="9" style="color:var(--ink-3)">NPC 없음</td></tr>`}</tbody>
+        </table></div>
+      </div>
+    </div>
+  </article>`;
+}
+
+function fieldCard(z, world, now) {
+  const s = z.summary || {};
+  const types = z.mob_types || [];
+  const mobs = z.mobs || [];
+  const typeColor = {};
+  types.forEach((t, i) => { typeColor[t.id] = TYPE_COLORS[i % TYPE_COLORS.length]; });
+  const typeName = Object.fromEntries(types.map((t) => [t.id, t.name || t.id]));
+  const states = {};
+  for (const m of mobs) states[m.state] = (states[m.state] || 0) + 1;
+  const points = mobs.filter((m) => m.state !== "dead").map((m) => ({
+    x: m.x, y: m.y, c: typeColor[m.type] || "--ink-2", big: (types.find((t) => t.id === m.type) || {}).elite,
+    hollow: !["chase", "windup", "attack"].includes(m.state), label: `${typeName[m.type] || m.type} · ${(MOB_STATE[m.state] || [m.state])[0]}`,
+  }));
+  const typeRows = types.map((t) => `<div class="type-row">
+      <div class="nm" style="color:var(${typeColor[t.id]})">● <span style="color:var(--ink)">${esc(t.name || t.id)}</span> <small>Lv.${t.level}${t.elite ? " · 엘리트" : ""}</small></div>
+      ${bar(t.total ? t.alive / t.total : 0, typeColor[t.id])}
+      <div class="ct">${t.alive}/${t.total}${t.engaged ? ` <span style="color:var(--bad)">⚔${t.engaged}</span>` : ""}</div>
+    </div>`).join("");
+  const key = `${world.id}/${z.id}/mobs`;
+  const mobRows = mobs.map((m) => `<tr>
+      <td>${esc(typeName[m.type] || m.type)}</td>
+      <td>${stateChip(MOB_STATE, m.state)}</td>
+      <td><span class="labeled-bar">${bar(m.max_hp ? m.hp / m.max_hp : 0, m.hp / m.max_hp < 0.35 ? "--bad" : "--ok")}<span class="num">${fmt(m.hp)}/${fmt(m.max_hp)}</span></span></td>
+      <td class="num">${fmt(m.x, 1)}, ${fmt(m.y, 1)}</td>
+      <td class="num">${m.respawn_in != null ? `${fmt(m.respawn_in, 1)}초` : ""}</td>
+    </tr>`).join("");
+  return `<article class="zone ${z.active ? "" : "inactive"}">
+    <div class="zone-head"><span class="kind field">사냥터</span><h3>${esc(z.name || z.id)}</h3>${zoneStatus(z, world, now)}</div>
+    <div class="zone-body">
+      <div class="stats">
+        ${stat("몬스터 생존", `${fmt(s.mobs_alive)}<small> / ${fmt(s.mobs)}</small>`)}
+        ${stat("교전 중", fmt(s.mobs_engaged))}
+        ${stat("엘리트 생존", fmt(s.elites_alive))}
+        ${stat("처치", fmt(s.kills))}
+        ${stat("보물상자", `${fmt(s.chests_opened)}<small> / ${fmt(s.chests)}</small>`)}
+      </div>
+      <div class="split">
+        <div>${minimap(points, z.player && !z.player.dead ? z.player : null)}<div class="legend"><span style="--c:var(--ink-2)">속 빈 원: 비전투</span><span style="--c:var(--bad)">채운 원: 교전</span></div></div>
+        <div class="types">${typeRows}<div class="chips" style="margin-top:4px">${Object.keys(MOB_STATE).filter((k) => states[k]).map((k) => `${stateChip(MOB_STATE, k)}<span class="num" style="font-size:12px;color:var(--ink-2);margin-right:6px">${states[k]}</span>`).join("")}</div>
+          <div class="quest" style="margin-top:6px">맵 시드 ${esc(z.seed ?? "–")} · 바닥 드롭 ${fmt(s.drops_on_ground)} · 플레이 ${duration(s.play_time)}${s.cleared ? " · <b>목표 달성</b>" : ""}</div></div>
+      </div>
+      <details data-key="${esc(key)}" ${openDetails.has(key) ? "open" : ""}><summary>몬스터 개별 상태 (${mobs.length})</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>종류</th><th>상태</th><th>HP</th><th class="num">위치</th><th class="num">리스폰</th></tr></thead>
+          <tbody>${mobRows}</tbody>
+        </table></div>
+      </details>
+    </div>
+  </article>`;
+}
+
+function genericCard(z, world, now) {
+  return `<article class="zone"><div class="zone-head"><span class="kind">${esc(z.kind || "zone")}</span><h3>${esc(z.name || z.id)}</h3>${zoneStatus(z, world, now)}</div>
+    <div class="zone-body"><pre style="margin:0;font-size:11.5px;overflow:auto">${esc(JSON.stringify(z.summary || {}, null, 2))}</pre></div></article>`;
+}
+
+// ---- page
+function worldSection(w, now) {
+  const statusPill = { online: `<span class="pill ok">온라인</span>`, stale: `<span class="pill warn" title="연결은 살아 있지만 스냅샷이 끊겼습니다">응답 지연</span>`, offline: `<span class="pill bad">오프라인</span>` }[w.status];
+  const p = w.player;
+  const player = p ? `<div class="player-strip">
+      <span class="lv">플레이어 Lv.${fmt(p.level)}</span>
+      <span class="labeled-bar">HP ${bar(p.max_hp ? p.hp / p.max_hp : 0, "--ok")}<span class="num">${fmt(p.hp)}/${fmt(p.max_hp)}</span></span>
+      <span class="labeled-bar">EXP ${bar(p.exp_next ? p.exp / p.exp_next : 0, "--accent")}<span class="num">${fmt(p.exp)}/${fmt(p.exp_next)}</span></span>
+      <span>공격력 <b class="num">${fmt(p.attack)}</b></span><span>골드 <b class="num">${fmt(p.gold)}</b></span>${p.points ? `<span>미분배 포인트 <b>${p.points}</b></span>` : ""}
+    </div>` : "";
+  const zones = w.zones.map((z) => z.kind === "village" ? villageCard(z, w, now) : z.kind === "field" ? fieldCard(z, w, now) : genericCard(z, w, now)).join("");
+  return `<section class="world">
+    <div class="world-head"><h2>${esc(w.name)}</h2><span class="id">${esc(w.id)}</span>${statusPill}
+      <div class="info">
+        <span>현재 씬 <b>${esc(SCENE[w.scene] || w.scene || "–")}</b></span>
+        <span>마을 ${w.totals.villages} · 사냥터 ${w.totals.fields}</span>
+        <span>NPC ${w.totals.npcs} · 몬스터 ${w.totals.mobs_alive}/${w.totals.mobs}</span>
+        <span>가동 ${duration(w.uptime)}</span>
+        <span>메시지 ${fmt(w.messages)}${w.seq_gaps ? ` · 유실 ${w.seq_gaps}` : ""}${w.errors ? ` · 오류 ${w.errors}` : ""}</span>
+        <span title="${esc(w.peer || "")}">${esc(w.transport || "")} · pid ${esc(w.pid ?? "–")} · ${esc(w.build || "")}</span>
+        <span>마지막 수신 ${ago(now - w.last_seen)}</span>
+      </div>
+    </div>
+    ${player}
+    <div class="zones">${zones || `<div class="empty">아직 받은 구역 정보가 없습니다</div>`}</div>
+  </section>`;
+}
+
+const EVENT_TEXT = {
+  "world.connected": (d) => `월드 접속 (pid ${d.pid ?? "?"})`,
+  "world.disconnected": (d) => `월드 연결 끊김 (${d.reason || ""})`,
+  "world.bye": () => "월드 정상 종료",
+  "scene.enter": (d) => `씬 전환 → ${SCENE[d.scene] || d.scene}`,
+  "monster.killed": (d) => `${d.monster_name || d.monster} 처치${d.elite ? " (엘리트)" : ""}`,
+  "player.level_up": (d) => `플레이어 레벨 업 → Lv.${d.level}`,
+  "player.died": () => "플레이어 쓰러짐",
+  "chest.opened": (d) => `보물상자 열림 (${d.opened}/${d.total})`,
+  "npc.talk": (d, n) => `${n(d)} 대화 시작`,
+  "npc.affinity": (d, n) => `${n(d)} 호감도 ${d.delta > 0 ? "+" : ""}${d.delta} → ${d.affinity}`,
+  "quest.stage": (d) => `퀘스트 → ${d.label || d.stage}`,
+  "protocol.invalid": (d) => `잘못된 메시지 (${d.reason || ""})`,
+  "protocol.unknown_type": (d) => `알 수 없는 메시지 종류: ${d.type}`,
+  "protocol.version": (d) => `프로토콜 버전 불일치 (받음 ${d.got}, 기대 ${d.expected})`,
+};
+
+function renderLog() {
+  const filter = $("logFilter").value;
+  const names = {};
+  for (const w of state.worlds) for (const z of w.zones) for (const n of z.npcs || []) names[`${w.id}/${n.id}`] = n.name;
+  const worldName = Object.fromEntries(state.worlds.map((w) => [w.id, w.name]));
+  const npcName = (world) => (d) => names[`${world}/${d.npc}`] || d.npc;
+  const items = state.events.filter((e) => !filter || e.world === filter).slice(-100).reverse().map((e) => {
+    const f = EVENT_TEXT[e.name];
+    const text = f ? f(e.data || {}, npcName(e.world)) : `${e.name} ${JSON.stringify(e.data || {})}`;
+    const cls = e.level === "warn" ? "warn" : e.name.startsWith("world.") ? "sys" : "";
+    return `<li class="${cls}"><span class="t">${clock(e.time)}</span><span><span class="msg">${esc(text)}</span>${e.world && !filter ? `<br><span class="w">${esc(worldName[e.world] || e.world)}</span>` : ""}</span></li>`;
+  }).join("");
+  $("log").innerHTML = items || `<li><span></span><span style="color:var(--ink-3)">아직 이벤트가 없습니다</span></li>`;
+}
+
+function render() {
+  if (!state) return;
+  const now = state.server_time + (Date.now() / 1000 - lastReceive);
+  const t = state.totals;
+  $("tiles").innerHTML = [
+    ["월드", `${t.worlds_online}<small> / ${t.worlds}</small>`, "온라인 / 전체"],
+    ["마을", t.villages, "알려진 마을 수"],
+    ["NPC", t.npcs, "모든 마을 합계"],
+    ["몬스터", `${t.mobs_alive}<small> / ${t.mobs}</small>`, "생존 / 전체"],
+    ["교전 중", t.mobs_engaged, "추적·공격 중인 몬스터"],
+  ].map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
+
+  $("worlds").innerHTML = state.worlds.length ? state.worlds.map((w) => worldSection(w, now)).join("")
+    : `<div class="empty">연결된 월드가 없습니다. 게임(SimpleGame.exe)을 실행하거나 <code>python fake_world.py</code>로 테스트 월드를 띄우세요.<br>
+       월드는 <code>tcp://127.0.0.1:7770</code>으로 줄 단위 JSON을 보냅니다.</div>`;
+  for (const d of document.querySelectorAll("details[data-key]"))
+    d.addEventListener("toggle", () => (d.open ? openDetails.add(d.dataset.key) : openDetails.delete(d.dataset.key)));
+
+  const tr = state.traffic;
+  $("traffic").textContent = `${fmt(tr.msgs_per_sec, 1)} msg/s · ${fmt(tr.bytes_per_sec / 1024, 1)} KB/s · 누적 ${fmt(tr.messages)}건${tr.errors ? ` · 오류 ${tr.errors}` : ""}`;
+  $("uptime").textContent = `서버 가동 ${duration(state.server_time - state.server_started)}`;
+
+  const sel = $("logFilter"), cur = sel.value;
+  const opts = `<option value="">모든 월드</option>` + state.worlds.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("");
+  if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; sel.value = cur; }
+  renderLog();
+}
+$("logFilter").addEventListener("change", renderLog);
+
+function receive(data) {
+  state = data;
+  lastReceive = Date.now() / 1000;
+  render();
+}
+
+function setConn(cls, text) { const c = $("conn"); c.className = `pill ${cls}`; c.textContent = text; }
+
+let pollTimer = null;
+function poll() {
+  fetch(`${BASE}/api/state`, { cache: "no-store" })
+    .then((r) => r.json()).then((d) => { receive(d); setConn("warn", "폴링 중"); })
+    .catch(() => setConn("bad", "모니터 서버 없음"))
+    .finally(() => { pollTimer = setTimeout(poll, 1000); });
+}
+
+function connect() {
+  if (!window.EventSource || params.has("poll")) return poll();   // ?poll forces plain polling
+  const es = new EventSource(`${BASE}/api/stream`);
+  let opened = false;
+  es.onopen = () => { opened = true; setConn("ok", "실시간 연결"); };
+  es.onmessage = (e) => receive(JSON.parse(e.data));
+  es.onerror = () => {
+    setConn("bad", opened ? "재연결 중" : "모니터 서버 없음");
+    if (!opened && location.protocol === "file:") { es.close(); poll(); }   // SSE across origins may be blocked
+  };
+}
+connect();
+// keep "n seconds ago" moving even if the stream stalls
+setInterval(() => { if (state && Date.now() / 1000 - lastReceive > 2.5) render(); }, 1000);
+</script>
+</body>
+</html>

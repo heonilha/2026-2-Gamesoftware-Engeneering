@@ -15,6 +15,10 @@ public:
 	virtual void Update(float dt) = 0;
 	virtual void Render() = 0;
 	virtual void SetupDebug(int scene) { (void)scene; }
+	// Monitoring: short scene name and the zones (village, field...) this scene simulates,
+	// each written as one JSON object into an already open array.
+	virtual const char* MonitorName() const = 0;
+	virtual void ReportZones(JsonWriter& w) const { (void)w; }
 
 	SceneId TakeRequest()
 	{

@@ -26,12 +26,15 @@ public:
 	// Scripted scene for --shot captures: 0-6 tutorial, 10 title, 11+ hunting field.
 	void SetDebugScene(int scene, uint32_t seed, bool hasSeed);
 	void RequestScreenshot(const std::string& path) { m_ScreenshotPath = path; }
+	// Live state feed to the monitoring server (Tools/monitor). Off unless configured.
+	void ConfigureMonitor(const std::string& host, int port, const std::string& worldId);
 
 private:
 	void OnAssetsReady();
 	void StartFirstScene();
 	std::unique_ptr<Scene> CreateScene(SceneId id);
 	void DrawLoading();
+	void SendSnapshot();
 	uint32_t NextSeed();
 
 	GameContext m_Ctx;

@@ -40,6 +40,35 @@ void Game::SetDebugScene(int scene, uint32_t seed, bool hasSeed)
 		m_Seed = seed;
 }
 
+void Game::ConfigureMonitor(const std::string& host, int port, const std::string& worldId)
+{
+	m_Ctx.monitor.Configure(host, port, worldId, L"햇살마을");
+}
+
+void Game::SendSnapshot()
+{
+	MonitorClient& mon = m_Ctx.monitor;
+	const PlayerProgress& p = m_Ctx.player;
+	const DerivedStats st = p.Stats();
+	JsonWriter w = mon.Begin("snapshot");
+	w.Field("scene", m_Scene ? m_Scene->MonitorName() : "loading");
+	w.Key("player").BeginObject()
+		.Field("level", p.level)
+		.Field("exp", p.exp)
+		.Field("exp_next", ExpToNext(p.level))
+		.Field("points", p.points)
+		.Field("gold", p.gold)
+		.Field("hp", (double)p.hp)
+		.Field("max_hp", st.maxHp)
+		.Field("attack", st.attack)
+		.EndObject();
+	w.Key("zones").BeginArray();
+	if (m_Scene)
+		m_Scene->ReportZones(w);
+	w.EndArray();
+	mon.Send(w);
+}
+
 void Game::OnAssetsReady()
 {
 	if (!m_Ctx.LoadAssets())
@@ -55,6 +84,9 @@ void Game::StartFirstScene()
 	else if (m_DebugScene >= 11)
 		first = SceneId::Field;
 	m_Scene = CreateScene(first);
+	JsonWriter e = m_Ctx.monitor.BeginEvent("scene.enter");
+	e.Field("scene", m_Scene->MonitorName());
+	m_Ctx.monitor.Send(e);
 	if (m_DebugScene >= 0)
 	{
 		m_FadeIn = 0.f;
@@ -128,12 +160,19 @@ void Game::Update(float dt)
 				m_Ctx.player.Reset();   // entering the hunting field starts a fresh level-1 character
 			m_Scene.reset();
 			m_Scene = CreateScene(m_Pending);
+			JsonWriter e = m_Ctx.monitor.BeginEvent("scene.enter");
+			e.Field("scene", m_Scene->MonitorName());
+			m_Ctx.monitor.Send(e);
 			m_Pending = SceneId::None;
 			m_FadeOut = 0.f;
 			m_FadeIn = 1.f;
 		}
 	}
 	m_FadeIn = std::max(0.f, m_FadeIn - dt / 0.6f);
+
+	m_Ctx.monitor.Update(dt);
+	if (m_Ctx.monitor.SnapshotDue())
+		SendSnapshot();
 }
 
 void Game::Render()

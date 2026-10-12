@@ -4,6 +4,7 @@
 #include "Dialogue.h"
 #include "Font.h"
 #include "Input.h"
+#include "Monitor.h"
 #include "Renderer.h"
 #include "Rpg.h"
 
@@ -23,6 +24,7 @@ struct GameContext
 	Texture grass, dirt, stone, farm, sand, forest, noise, dot;
 
 	PlayerProgress player;
+	MonitorClient monitor;   // live state feed to the local monitoring server
 	float time = 0.f;
 
 	bool CreateFonts();   // needs only GDI + GL, usable before assets exist (loading screen)

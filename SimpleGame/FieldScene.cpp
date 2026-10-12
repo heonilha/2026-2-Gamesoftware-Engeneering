@@ -37,6 +37,8 @@ namespace
 	const Color C_GOLD_TEXT = Color::Rgb(255, 214, 110);
 
 	float Len(float x, float y) { return std::sqrt(x * x + y * y); }
+
+	const char* const FIELD_ZONE = "field.backhill";
 }
 
 // ---------------------------------------------------------------------------
@@ -479,6 +481,11 @@ void FieldScene::KillMonster(Monster& m)
 	m.z = 0.f;
 	++m_Kills[def.id];
 
+	JsonWriter e = m_Ctx.monitor.BeginEvent("monster.killed");
+	e.Field("zone", FIELD_ZONE).Field("monster", def.id).Field("monster_name", def.name)
+		.Field("elite", def.elite).Field("player_level", m_P.level);
+	m_Ctx.monitor.Send(e);
+
 	// experience gems burst out and fly to the player
 	int total = def.exp;
 	const int pieces = std::max(2, std::min(8, total / 4));
@@ -553,6 +560,9 @@ void FieldScene::DamagePlayer(float amount, float fromX, float fromY)
 	{
 		m_P.hp = 0.f;
 		p.deadT = 0.f;
+		JsonWriter e = m_Ctx.monitor.BeginEvent("player.died");
+		e.Field("zone", FIELD_ZONE).Field("level", m_P.level);
+		m_Ctx.monitor.Send(e);
 		p.attackT = -1.f;
 		for (Monster& m : m_Monsters)
 			if (m.state != MState::Dying && m.state != MState::Dead)
@@ -977,6 +987,9 @@ void FieldScene::AddExp(int amount)
 	const int levels = m_P.AddExp(amount);
 	if (levels <= 0)
 		return;
+	JsonWriter e = m_Ctx.monitor.BeginEvent("player.level_up");
+	e.Field("zone", FIELD_ZONE).Field("level", m_P.level);
+	m_Ctx.monitor.Send(e);
 	m_Player.hpTrail = 1.f;
 	m_LevelBannerT = 0.f;
 	Effect pillar;
@@ -1074,6 +1087,9 @@ void FieldScene::TryInteract()
 		m_World.SetObjectSprite(chest.object, m_ChestOpen);
 		SpawnDrops(m_Ctx.rpg.Field().chestDrops, chest.x, chest.y, m_P.Stats().dropBonus);
 		++m_ChestsOpened;
+		JsonWriter e = m_Ctx.monitor.BeginEvent("chest.opened");
+		e.Field("zone", FIELD_ZONE).Field("opened", m_ChestsOpened).Field("total", (int)m_Chests.size());
+		m_Ctx.monitor.Send(e);
 		Burst(chest.x, chest.y, 30.f, 26, C_CRIT, 4.f, 3.f);
 		Effect glow;
 		glow.type = FxType::Glow;
@@ -1652,4 +1668,100 @@ void FieldScene::SetupDebug(int scene)
 		break;
 	}
 	WorldView::Follow(m_Cam, p.x, p.y, 0.f, true);
+}
+
+// ---------------------------------------------------------------------------
+// monitoring
+// ---------------------------------------------------------------------------
+void FieldScene::ReportZones(JsonWriter& w) const
+{
+	static const char* const STATE_NAMES[] = {
+		"idle", "wander", "chase", "windup", "attack", "recover", "stunned", "return", "dying", "dead" };
+
+	struct TypeCount { int total = 0, alive = 0, engaged = 0; };
+	std::map<std::string, TypeCount> types;
+	int alive = 0, engaged = 0, elitesAlive = 0;
+	for (const Monster& m : m_Monsters)
+	{
+		TypeCount& t = types[m.def->id];
+		++t.total;
+		const bool isAlive = m.state != MState::Dying && m.state != MState::Dead;
+		const bool isEngaged = m.state == MState::Chase || m.state == MState::Windup || m.state == MState::Attack;
+		if (isAlive)
+		{
+			++t.alive;
+			++alive;
+			if (m.def->elite)
+				++elitesAlive;
+		}
+		if (isEngaged)
+		{
+			++t.engaged;
+			++engaged;
+		}
+	}
+	int kills = 0;
+	for (const auto& k : m_Kills)
+		kills += k.second;
+
+	w.BeginObject();
+	w.Field("id", FIELD_ZONE).Field("name", L"뒷산 사냥터").Field("kind", "field").Field("active", true)
+		.Field("seed", m_Seed);
+	w.Key("summary").BeginObject()
+		.Field("npcs", 0)
+		.Field("mobs", (int)m_Monsters.size())
+		.Field("mobs_alive", alive)
+		.Field("mobs_dead", (int)m_Monsters.size() - alive)
+		.Field("mobs_engaged", engaged)
+		.Field("elites_alive", elitesAlive)
+		.Field("kills", kills)
+		.Field("chests", (int)m_Chests.size())
+		.Field("chests_opened", m_ChestsOpened)
+		.Field("drops_on_ground", (int)m_Drops.size())
+		.Field("play_time", (double)m_PlayTime)
+		.Field("goal_level", m_GoalLevel)
+		.Field("cleared", m_Cleared)
+		.EndObject();
+	w.Key("player").BeginObject()
+		.Field("x", (double)m_Player.x)
+		.Field("y", (double)m_Player.y)
+		.Field("dead", m_Player.deadT >= 0.f)
+		.EndObject();
+
+	w.Key("mob_types").BeginArray();
+	for (const std::string& id : m_Ctx.rpg.MonsterOrder())
+	{
+		auto it = types.find(id);
+		if (it == types.end())
+			continue;
+		const MonsterDef* def = m_Ctx.rpg.Monster(id);
+		w.BeginObject()
+			.Field("id", id)
+			.Field("name", def ? def->name : std::wstring())
+			.Field("level", def ? def->level : 0)
+			.Field("elite", def ? def->elite : false)
+			.Field("total", it->second.total)
+			.Field("alive", it->second.alive)
+			.Field("engaged", it->second.engaged)
+			.Field("kills", m_Kills.count(id) ? m_Kills.at(id) : 0)
+			.EndObject();
+	}
+	w.EndArray();
+
+	w.Key("mobs").BeginArray();
+	for (const Monster& m : m_Monsters)
+	{
+		w.BeginObject()
+			.Field("type", m.def->id)
+			.Field("state", STATE_NAMES[(int)m.state])
+			.Field("hp", (double)m.hp)
+			.Field("max_hp", (double)m.def->hp)
+			.Field("x", (double)m.x)
+			.Field("y", (double)m.y);
+		if (m.state == MState::Dead)
+			w.Field("respawn_in", (double)std::max(0.f, m.respawnT));
+		w.EndObject();
+	}
+	w.EndArray();
+	w.EndObject();
 }

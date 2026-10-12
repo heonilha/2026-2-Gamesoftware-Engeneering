@@ -66,6 +66,28 @@ namespace
 		return Color::Rgb(122, 124, 138);
 	}
 
+	const char* FacingName(Facing f)
+	{
+		switch (f)
+		{
+		case Facing::Up: return "up";
+		case Facing::Left: return "left";
+		case Facing::Right: return "right";
+		default: return "down";
+		}
+	}
+
+	const wchar_t* StageLabel(int stage)
+	{
+		switch (stage)
+		{
+		case 0: return L"광장의 이장님께 인사드리기";
+		case 1: return L"이웃 세 사람에게 인사하기";
+		case 2: return L"이장님께 돌아가 보고하기";
+		default: return L"뒷산 관문으로 가기";
+		}
+	}
+
 }
 
 // ---------------------------------------------------------------------------
@@ -391,6 +413,10 @@ void TutorialScene::StartTalk(int npc)
 	else
 		node = c.id + "_bark" + std::to_string(1 + (c.barkIndex++ % 3));
 	StartDialogue(node, npc);
+
+	JsonWriter e = m_Ctx.monitor.BeginEvent("npc.talk");
+	e.Field("zone", "village.haetsal").Field("npc", c.id).Field("node", node);
+	m_Ctx.monitor.Send(e);
 }
 
 void TutorialScene::StartDialogue(const std::string& nodeId, int npc)
@@ -518,11 +544,28 @@ void TutorialScene::Choose(const DialogueChoice& c)
 		const std::wstring amount = (c.affinity >= 0 ? L"+" : L"") + std::to_wstring(c.affinity);
 		PushToast(std::wstring(sp ? sp->name : L"") + L"  호감도 " + amount,
 			c.affinity >= 0 ? Color::Rgb(236, 110, 140) : Color::Rgb(130, 130, 146), true);
+
+		JsonWriter e = m_Ctx.monitor.BeginEvent("npc.affinity");
+		e.Field("zone", "village.haetsal").Field("npc", npc.id).Field("delta", c.affinity)
+			.Field("affinity", npc.affinity).Field("tone", npc.tone);
+		m_Ctx.monitor.Send(e);
 	}
 	ShowNode(m_Dialogues.Find(c.next));
 }
 
 void TutorialScene::RunAction(const std::string& action, int npc)
+{
+	const int stageBefore = m_Stage;
+	RunActionImpl(action, npc);
+	if (m_Stage != stageBefore)
+	{
+		JsonWriter e = m_Ctx.monitor.BeginEvent("quest.stage");
+		e.Field("zone", "village.haetsal").Field("stage", m_Stage).Field("label", StageLabel(m_Stage));
+		m_Ctx.monitor.Send(e);
+	}
+}
+
+void TutorialScene::RunActionImpl(const std::string& action, int npc)
 {
 	if (action == "start_quest")
 	{
@@ -563,6 +606,85 @@ void TutorialScene::EndDialogue()
 		m_TitleT = 0.f;
 		PushToast(L"새 목표 : 광장의 이장님께 인사드리기", GOLD, false);
 	}
+}
+
+// ---------------------------------------------------------------------------
+// monitoring
+// ---------------------------------------------------------------------------
+void TutorialScene::ReportZones(JsonWriter& w) const
+{
+	int talking = 0, walking = 0, residents = 0, affinitySum = 0;
+	for (size_t i = 1; i < m_Chars.size(); ++i)
+	{
+		const Character& c = m_Chars[i];
+		if (m_Mode == Mode::Dialogue && m_Dlg.npc == (int)i)
+			++talking;
+		else if (c.moving)
+			++walking;
+		if (!c.ambient)
+		{
+			++residents;
+			affinitySum += c.affinity;
+		}
+	}
+	const int npcCount = (int)m_Chars.size() - 1;
+	const Character& p = m_Chars[0];
+
+	w.BeginObject();
+	w.Field("id", "village.haetsal").Field("name", L"햇살마을").Field("kind", "village").Field("active", true);
+	w.Key("summary").BeginObject()
+		.Field("npcs", npcCount)
+		.Field("residents", residents)
+		.Field("walkers", npcCount - residents)
+		.Field("talking", talking)
+		.Field("walking", walking)
+		.Field("idle", npcCount - talking - walking)
+		.Field("greeted", m_GreetedCount)
+		.Field("greet_targets", (int)(sizeof(TARGETS) / sizeof(TARGETS[0])))
+		.Field("avg_affinity", residents > 0 ? (double)affinitySum / residents : 0.0)
+		.Field("quest_stage", m_Stage)
+		.Field("quest", StageLabel(m_Stage))
+		.Field("mode", m_Mode == Mode::Dialogue ? "dialogue" : (m_Mode == Mode::Summary ? "summary" : "explore"))
+		.Field("mobs", 0)
+		.EndObject();
+	w.Key("player").BeginObject().Field("x", (double)p.x).Field("y", (double)p.y).EndObject();
+
+	w.Key("npcs").BeginArray();
+	for (size_t i = 1; i < m_Chars.size(); ++i)
+	{
+		const Character& c = m_Chars[i];
+		const SpeakerInfo* sp = FindSpeaker(c.id);
+		const char* state = "idle";
+		if (m_Mode == Mode::Dialogue && m_Dlg.npc == (int)i)
+			state = "talking";
+		else if (c.moving)
+			state = "walking";
+		else if (c.ambient && c.idle > 0.f)
+			state = "resting";
+		const char* role = c.id == "elder" ? "elder" : (c.questTarget ? "neighbour" : "walker");
+		const float dx = c.x - p.x, dy = c.y - p.y;
+
+		w.BeginObject()
+			.Field("id", c.id)
+			.Field("name", sp ? sp->name : L"")
+			.Field("role", role)
+			.Field("state", state)
+			.Field("x", (double)c.x)
+			.Field("y", (double)c.y)
+			.Field("facing", FacingName(c.facing))
+			.Field("player_dist", (double)std::sqrt(dx * dx + dy * dy))
+			.Field("affinity", c.affinity)
+			.Field("tone", c.tone)
+			.Field("greeted", c.greeted)
+			.Field("quest_target", c.questTarget);
+		w.Key("memories").BeginArray();
+		for (const std::wstring& m : c.memories)
+			w.Value(m);
+		w.EndArray();
+		w.EndObject();
+	}
+	w.EndArray();
+	w.EndObject();
 }
 
 std::wstring TutorialScene::BuildSummary() const

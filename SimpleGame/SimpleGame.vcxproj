@@ -167,6 +167,7 @@
     <ClInclude Include="Font.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Input.h" />
+    <ClInclude Include="Monitor.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="Rpg.h" />
     <ClInclude Include="Scene.h" />
@@ -189,6 +190,7 @@
     <ClCompile Include="Font.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="Input.cpp" />
+    <ClCompile Include="Monitor.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="Rpg.cpp" />
     <ClCompile Include="TextUtil.cpp" />

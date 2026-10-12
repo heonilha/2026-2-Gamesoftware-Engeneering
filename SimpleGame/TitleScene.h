@@ -15,6 +15,7 @@ public:
 
 	void Update(float dt) override;
 	void Render() override;
+	const char* MonitorName() const override { return "title"; }
 
 private:
 	World m_World;

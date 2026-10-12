@@ -23,6 +23,8 @@ public:
 	void Update(float dt) override;
 	void Render() override;
 	void SetupDebug(int scene) override;
+	const char* MonitorName() const override { return "field"; }
+	void ReportZones(JsonWriter& w) const override;
 
 private:
 	enum class MState { Idle, Wander, Chase, Windup, Attack, Recover, Stunned, Return, Dying, Dead };
