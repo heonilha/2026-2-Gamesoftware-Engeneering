@@ -81,6 +81,12 @@ void Idle()
 	glutPostRedisplay();
 }
 
+// freeglut exits the process right after this, while the window still exists
+void Close()
+{
+	g_Game->OnWindowClose();
+}
+
 void Reshape(int w, int h)
 {
 	g_Renderer->Resize(w, h);
@@ -183,6 +189,7 @@ int main(int argc, char** argv)
 	glutDisplayFunc(RenderScene);
 	glutIdleFunc(Idle);
 	glutReshapeFunc(Reshape);
+	glutCloseFunc(Close);
 	glutIgnoreKeyRepeat(1);
 
 	glutMainLoop();

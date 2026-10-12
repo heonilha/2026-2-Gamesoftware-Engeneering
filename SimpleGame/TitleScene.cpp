@@ -1,34 +1,42 @@
 #include "stdafx.h"
 #include "TitleScene.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
+#include "SaveData.h"
 #include "Ui.h"
 
 using namespace Ui;
 
 namespace
 {
-	struct MenuItem
-	{
-		const wchar_t* label;
-		const wchar_t* desc;
-		SceneId target;
-	};
-
-	const MenuItem MENU[] = {
-		{ L"튜토리얼부터 시작", L"햇살마을에 이사 와서 이웃들과 첫인사를 나눕니다.", SceneId::Tutorial },
-		{ L"레벨 1 · 뒷산 사냥터", L"매번 새로 생성되는 뒷산에서 몬스터를 사냥하고 스탯을 키웁니다.", SceneId::Field },
-		{ L"게임 종료", L"다음에 또 만나요!", SceneId::Quit },
-	};
-	const int MENU_COUNT = 3;
 	const float BTN_W = 360.f, BTN_H = 54.f, BTN_GAP = 14.f;
+
+	// the extra "continue" button shifts the menu up so the description clears the key hints
+	float MenuTop(float H, int count)
+	{
+		return H * 0.5f + 10.f - std::max(0, count - 3) * (BTN_H + BTN_GAP);
+	}
 }
 
 TitleScene::TitleScene(GameContext& ctx, uint32_t seed)
 	: Scene(ctx)
 {
+	const bool hasSave = SaveData::Exists();
+	if (hasSave)
+	{
+		PlayerProgress saved;
+		std::wstring label = L"이어하기";
+		if (SaveData::Load(saved))
+			label += L" · Lv." + std::to_wstring(saved.level);
+		m_Menu.push_back({ label, L"저장된 캐릭터로 뒷산 사냥을 계속합니다.", SceneId::Continue });
+	}
+	m_Menu.push_back({ L"튜토리얼부터 시작", hasSave ? L"처음부터 새로 시작합니다. 기존 저장은 덮어씁니다." : L"햇살마을에 이사 와서 이웃들과 첫인사를 나눕니다.", SceneId::Tutorial });
+	m_Menu.push_back({ L"레벨 1 · 뒷산 사냥터", hasSave ? L"레벨 1 캐릭터로 새로 사냥합니다. 기존 저장은 덮어씁니다." : L"매번 새로 생성되는 뒷산에서 몬스터를 사냥하고 스탯을 키웁니다.", SceneId::Field });
+	m_Menu.push_back({ L"게임 종료", L"다음에 또 만나요!", SceneId::Quit });
+
 	const FieldDef& f = ctx.rpg.Field();
 	m_World.BuildField(ctx.r, ctx.atlas, seed, f.size, f.population, f.chests, m_Layout);
 	WorldView::Follow(m_Cam, m_Layout.spawn.x, m_Layout.spawn.y, 0.f, true);
@@ -50,17 +58,17 @@ void TitleScene::Update(float dt)
 	Input& in = m_Ctx.input;
 	if (in.Pressed(Input::Up))
 	{
-		m_Selected = (m_Selected + MENU_COUNT - 1) % MENU_COUNT;
+		m_Selected = (m_Selected + (int)m_Menu.size() - 1) % (int)m_Menu.size();
 		m_SelectT = 0.f;
 	}
 	if (in.Pressed(Input::Down))
 	{
-		m_Selected = (m_Selected + 1) % MENU_COUNT;
+		m_Selected = (m_Selected + 1) % (int)m_Menu.size();
 		m_SelectT = 0.f;
 	}
 	const float H = (float)m_Ctx.r->Height();
-	const float x = 96.f, y0 = H * 0.5f + 10.f;
-	for (int i = 0; i < MENU_COUNT; ++i)
+	const float x = 96.f, y0 = MenuTop(H, (int)m_Menu.size());
+	for (int i = 0; i < (int)m_Menu.size(); ++i)
 	{
 		if (in.MouseInside() && Hit(in.MouseX(), in.MouseY(), x, y0 + i * (BTN_H + BTN_GAP), BTN_W, BTN_H))
 		{
@@ -70,11 +78,11 @@ void TitleScene::Update(float dt)
 				m_SelectT = 0.f;
 			}
 			if (in.Pressed(Input::MouseLeft))
-				m_Request = MENU[i].target;
+				m_Request = m_Menu[i].target;
 		}
 	}
 	if (m_T > 0.4f && in.Pressed(Input::Confirm))
-		m_Request = MENU[m_Selected].target;
+		m_Request = m_Menu[m_Selected].target;
 }
 
 void TitleScene::Render()
@@ -117,20 +125,20 @@ void TitleScene::Render()
 	r->DrawRect(x + 4.f, ty + 112.f, 64.f, 3.f, Fade(GOLD, intro));
 	m_Ctx.text.Draw(L"기억이 쌓이는 마을의 쿼터뷰 라이프 RPG", x + 4.f, ty + 126.f, Fade(Color(0.92f, 0.88f, 0.8f), intro));
 
-	const float y0 = H * 0.5f + 10.f;
-	for (int i = 0; i < MENU_COUNT; ++i)
+	const float y0 = MenuTop(H, (int)m_Menu.size());
+	for (int i = 0; i < (int)m_Menu.size(); ++i)
 	{
 		const float appear = EaseOut((m_T - 0.3f - i * 0.08f) / 0.4f);
 		if (appear <= 0.f)
 			continue;
 		const bool sel = i == m_Selected;
 		const float bx = x - (1.f - appear) * 30.f + (sel ? EaseOut(m_SelectT / 0.18f) * 12.f : 0.f);
-		Button(m_Ctx, MENU[i].label, bx, y0 + i * (BTN_H + BTN_GAP), BTN_W, BTN_H, sel, appear);
+		Button(m_Ctx, m_Menu[i].label, bx, y0 + i * (BTN_H + BTN_GAP), BTN_W, BTN_H, sel, appear);
 		if (sel)
 			m_Ctx.textBold.Draw(L"▶", bx - 32.f, TextTop(m_Ctx.textBold, y0 + i * (BTN_H + BTN_GAP), BTN_H), Fade(GOLD, appear));
 	}
 	const float descA = EaseOut(m_SelectT / 0.25f) * EaseOut((m_T - 0.6f) / 0.4f);
-	m_Ctx.small.Draw(MENU[m_Selected].desc, x, y0 + MENU_COUNT * (BTN_H + BTN_GAP) + 10.f, Fade(Color(0.85f, 0.83f, 0.78f), descA));
+	m_Ctx.small.Draw(m_Menu[m_Selected].desc, x, y0 + (int)m_Menu.size() * (BTN_H + BTN_GAP) + 10.f, Fade(Color(0.85f, 0.83f, 0.78f), descA));
 
 	const float kx = x;
 	const float ky = H - 58.f;

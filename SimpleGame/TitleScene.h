@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "Scene.h"
 #include "World.h"
@@ -18,6 +20,14 @@ public:
 	const char* MonitorName() const override { return "title"; }
 
 private:
+	struct MenuItem
+	{
+		std::wstring label;
+		std::wstring desc;
+		SceneId target;
+	};
+
+	std::vector<MenuItem> m_Menu;   // "continue" only appears when a save exists
 	World m_World;
 	FieldLayout m_Layout;
 	Camera m_Cam;

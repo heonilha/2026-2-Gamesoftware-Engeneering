@@ -2,7 +2,8 @@
 
 #include "Context.h"
 
-enum class SceneId { None, Title, Tutorial, Field, Quit };
+// Continue: hunting field with the saved character instead of a fresh level-1 one.
+enum class SceneId { None, Title, Tutorial, Field, Continue, Quit };
 
 // A game screen (title, tutorial village, hunting field). Scenes never switch themselves;
 // they request the next scene and Game performs the fade transition.

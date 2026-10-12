@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include "FieldScene.h"
+#include "SaveData.h"
 #include "TextUtil.h"
 #include "TitleScene.h"
 #include "TutorialScene.h"
@@ -24,6 +25,31 @@ Game::Game(Renderer* renderer)
 
 Game::~Game() = default;
 
+void Game::OnWindowClose()
+{
+	SaveProgress();
+}
+
+bool Game::InField() const
+{
+	return dynamic_cast<FieldScene*>(m_Scene.get()) != nullptr;
+}
+
+// Progression only matters in the hunting field (the tutorial always starts fresh), so the
+// save is written while hunting and whenever the field is left.
+void Game::SaveProgress()
+{
+	if (!m_SaveEnabled || !m_Ready || !InField())
+		return;
+	if (SaveData::Save(m_Ctx.player))
+	{
+		JsonWriter e = m_Ctx.monitor.BeginEvent("save.write");
+		e.Field("level", m_Ctx.player.level);
+		m_Ctx.monitor.Send(e);
+	}
+	m_AutoSaveT = 0.f;
+}
+
 uint32_t Game::NextSeed()
 {
 	if (m_HasSeed)
@@ -36,6 +62,8 @@ void Game::SetDebugScene(int scene, uint32_t seed, bool hasSeed)
 {
 	m_DebugScene = scene;
 	m_HasSeed = hasSeed;
+	if (scene >= 0)
+		m_SaveEnabled = false;
 	if (hasSeed)
 		m_Seed = seed;
 }
@@ -104,6 +132,10 @@ std::unique_ptr<Scene> Game::CreateScene(SceneId id)
 	case SceneId::Tutorial:
 		m_Ctx.player.Reset();
 		return std::make_unique<TutorialScene>(m_Ctx);
+	case SceneId::Continue:
+		if (!SaveData::Load(m_Ctx.player))
+			m_Ctx.player.Reset();
+		return std::make_unique<FieldScene>(m_Ctx, NextSeed());
 	case SceneId::Field:
 		return std::make_unique<FieldScene>(m_Ctx, NextSeed());
 	default:
@@ -151,6 +183,7 @@ void Game::Update(float dt)
 		m_FadeOut += dt / 0.45f;
 		if (m_FadeOut >= 1.f)
 		{
+			SaveProgress();   // leaving the field
 			if (m_Pending == SceneId::Quit)
 			{
 				m_Quit = true;
@@ -169,6 +202,9 @@ void Game::Update(float dt)
 		}
 	}
 	m_FadeIn = std::max(0.f, m_FadeIn - dt / 0.6f);
+
+	if (InField() && (m_AutoSaveT += dt) >= 30.f)
+		SaveProgress();
 
 	m_Ctx.monitor.Update(dt);
 	if (m_Ctx.monitor.SnapshotDue())

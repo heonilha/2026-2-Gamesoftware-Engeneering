@@ -22,6 +22,7 @@ public:
 
 	bool IsBusy() const { return !m_Ready; }   // still generating/loading assets
 	bool WantsQuit() const { return m_Quit; }
+	void OnWindowClose();   // saves the character if the window is closed while hunting
 	void SetInputEnabled(bool enabled) { m_Ctx.input.SetEnabled(enabled); }
 	// Scripted scene for --shot captures: 0-6 tutorial, 10 title, 11+ hunting field.
 	void SetDebugScene(int scene, uint32_t seed, bool hasSeed);
@@ -35,6 +36,8 @@ private:
 	std::unique_ptr<Scene> CreateScene(SceneId id);
 	void DrawLoading();
 	void SendSnapshot();
+	bool InField() const;
+	void SaveProgress();
 	uint32_t NextSeed();
 
 	GameContext m_Ctx;
@@ -46,6 +49,8 @@ private:
 	bool m_Ready = false;
 	bool m_Quit = false;
 	bool m_FontsOk = false;
+	bool m_SaveEnabled = true;   // off for scripted --shot captures
+	float m_AutoSaveT = 0.f;
 
 	int m_DebugScene = -1;
 	uint32_t m_Seed = 0;

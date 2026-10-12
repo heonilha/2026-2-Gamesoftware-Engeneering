@@ -32,3 +32,6 @@ ipch/
 SimpleGame/screenshots/
 __pycache__/
 Tools/asset_gen/.cache/
+
+# Local save data
+SimpleGame/save/
