@@ -169,9 +169,10 @@ void World::BuildField(Renderer* renderer, const Atlas& atlas, uint32_t seed, in
 			const float f = Fbm(cx * 0.06f, cy * 0.06f, 4, sForest);
 			const int border = std::min(std::min(tx, ty), std::min(S - 1 - tx, S - 1 - ty));
 			Block b = B_NONE;
-			if (border < 6 && rnd() < 0.72f) b = B_TREE;
-			else if (f > 0.53f && rnd() < (f - 0.5f) * 3.4f) b = B_TREE;
-			else if (rnd() < 0.016f) b = B_TREE;
+			// kept fairly sparse so monsters (elites especially) stay visible between trees
+			if (border < 4 && rnd() < 0.55f) b = B_TREE;
+			else if (f > 0.56f && rnd() < (f - 0.54f) * 2.2f) b = B_TREE;
+			else if (rnd() < 0.008f) b = B_TREE;
 			else if (rnd() < 0.010f) b = B_ROCK;
 			else if (f > 0.47f && rnd() < 0.035f) b = B_BUSH;
 			else if (rnd() < 0.005f) b = B_STUMP;
