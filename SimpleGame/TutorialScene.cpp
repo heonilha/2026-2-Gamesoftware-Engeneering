@@ -93,8 +93,8 @@ namespace
 // ---------------------------------------------------------------------------
 // setup
 // ---------------------------------------------------------------------------
-TutorialScene::TutorialScene(GameContext& ctx)
-	: Scene(ctx), m_R(ctx.r), m_Atlas(ctx.atlas), m_Portraits(ctx.portraits), m_Dialogues(ctx.dialogues),
+TutorialScene::TutorialScene(GameContext& ctx, bool returning)
+	: Scene(ctx), m_Returning(returning), m_R(ctx.r), m_Atlas(ctx.atlas), m_Portraits(ctx.portraits), m_Dialogues(ctx.dialogues),
 	m_Input(ctx.input), m_Text(ctx.text), m_TextBold(ctx.textBold), m_Small(ctx.small), m_SmallBold(ctx.smallBold),
 	m_Title(ctx.title), m_Dot(ctx.dot), m_Rng(1234u)
 {
@@ -139,6 +139,23 @@ TutorialScene::TutorialScene(GameContext& ctx)
 		p.size = 2.f + uni(m_Rng) * 2.6f;
 		p.color = uni(m_Rng) < 0.4f ? Color(1.f, 0.80f, 0.87f, 0.85f) : Color(1.f, 0.97f, 0.84f, 0.7f);
 		m_Particles.push_back(p);
+	}
+
+	if (m_Returning)
+	{
+		// no intro: neighbours are already greeted, and coming home restores health
+		m_Stage = 3;
+		m_IntroStarted = true;
+		for (Character& c : m_Chars)
+			if (c.questTarget)
+				c.greeted = true;
+		m_GreetedCount = 3;
+		Character& p = m_Chars[0];
+		p.x = MOUNTAIN_GATE.x - 0.6f;
+		p.y = MOUNTAIN_GATE.y + 1.2f;
+		p.facing = Facing::Down;
+		m_Ctx.player.hp = (float)m_Ctx.player.Stats().maxHp;
+		m_TitleT = 0.f;
 	}
 
 	UpdateCamera(0.f, true);
@@ -585,6 +602,7 @@ void TutorialScene::RunActionImpl(const std::string& action, int npc)
 	else if (action == "finish_tutorial")
 	{
 		m_Stage = 3;
+		m_Ctx.player.tutorialDone = true;
 		m_PendingSummary = true;
 	}
 }
@@ -978,7 +996,9 @@ void TutorialScene::DrawObjectives()
 {
 	struct Line { std::wstring text; bool done; int indent; };
 	std::vector<Line> lines;
-	if (m_Stage == 0)
+	if (m_Returning)
+		lines.push_back({ L"북동쪽 숲길 끝, 뒷산 입구에서 사냥 계속하기", false, 0 });
+	else if (m_Stage == 0)
 		lines.push_back({ L"광장의 이장님께 인사드리기", false, 0 });
 	else
 	{
@@ -1007,11 +1027,11 @@ void TutorialScene::DrawObjectives()
 	chip.fillTop = Color::Rgb(250, 214, 132);
 	chip.fillBottom = Color::Rgb(226, 170, 84);
 	chip.shadow.a = 0.f;
-	const std::wstring tag = L"튜토리얼";
+	const std::wstring tag = m_Returning ? L"햇살마을" : L"튜토리얼";
 	const float cw = m_SmallBold.Measure(tag) + 18.f;
 	m_R->DrawPanel(x + 16.f, y + 15.f, cw, 24.f, chip);
 	m_SmallBold.Draw(tag, x + 25.f, TextTop(m_SmallBold, y + 15.f, 24.f), Color::Rgb(70, 44, 22));
-	m_SmallBold.Draw(L"새 이웃에게 인사하기", x + 26.f + cw, TextTop(m_SmallBold, y + 15.f, 24.f), INK);
+	m_SmallBold.Draw(m_Returning ? L"마을에서 쉬어 가기" : L"새 이웃에게 인사하기", x + 26.f + cw, TextTop(m_SmallBold, y + 15.f, 24.f), INK);
 
 	float ly = y + 52.f;
 	for (const Line& l : lines)

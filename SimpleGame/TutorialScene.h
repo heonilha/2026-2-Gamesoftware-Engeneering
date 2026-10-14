@@ -36,11 +36,12 @@ struct Character
 
 // 5-minute tutorial: arrive by bus, greet the village head, meet three neighbours
 // (each remembers the tone of your first greeting), report back, then head to the
-// mountain gate that leads to the hunting field.
+// mountain gate that leads to the hunting field. Constructed with returning = true once the
+// tutorial is done, the same village is a free hub: everyone already met, player at the gate.
 class TutorialScene : public Scene
 {
 public:
-	explicit TutorialScene(GameContext& ctx);
+	TutorialScene(GameContext& ctx, bool returning);
 	~TutorialScene() override;
 
 	void Update(float dt) override;
@@ -140,6 +141,7 @@ private:
 	Mode m_Mode = Mode::Explore;
 	int m_Stage = 0;                // 0 meet head, 1 greet neighbours, 2 report back, 3 go to the mountain gate
 	int m_GreetedCount = 0;
+	bool m_Returning = false;       // back from the field after the tutorial
 
 	float m_Time = 0.f;
 	float m_Fade = 1.f;

@@ -40,6 +40,8 @@ bool SaveData::Save(const PlayerProgress& p)
 			out << " " << p.attr[i];
 		out << "\n";
 		out << "hp " << p.hp << "\n";
+		out << "haetsal.tutorial_done " << (p.tutorialDone ? 1 : 0) << "
+";
 		for (const InventorySlot& s : p.inventory)
 			out << "item " << s.item << " " << s.count << "\n";
 		if (!out.good())
@@ -74,6 +76,7 @@ bool SaveData::Load(PlayerProgress& p)
 		else if (key == "points") ss >> loaded.points;
 		else if (key == "gold") ss >> loaded.gold;
 		else if (key == "hp") ss >> loaded.hp;
+		else if (key == "haetsal.tutorial_done") ss >> loaded.tutorialDone;
 		else if (key == "attr")
 		{
 			for (int i = 0; i < ATTR_COUNT; ++i)

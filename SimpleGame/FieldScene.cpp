@@ -1107,11 +1107,7 @@ void FieldScene::TryInteract()
 		return;
 	}
 	if (NearGate())
-	{
-		m_Overlay = Overlay::Pause;
-		m_OverlayT = 0.f;
-		m_MenuRow = 2;
-	}
+		m_Request = SceneId::Village;
 }
 
 // ---------------------------------------------------------------------------

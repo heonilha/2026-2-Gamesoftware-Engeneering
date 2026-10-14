@@ -37,6 +37,7 @@ private:
 	void DrawLoading();
 	void SendSnapshot();
 	bool InField() const;
+	bool InPlay() const;    // a scene whose player state is worth saving
 	void SaveProgress();
 	uint32_t NextSeed();
 

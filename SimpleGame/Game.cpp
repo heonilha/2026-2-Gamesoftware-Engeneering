@@ -35,12 +35,20 @@ bool Game::InField() const
 	return dynamic_cast<FieldScene*>(m_Scene.get()) != nullptr;
 }
 
+bool Game::InPlay() const
+{
+	if (InField())
+		return true;
+	return dynamic_cast<TutorialScene*>(m_Scene.get()) != nullptr && m_Ctx.player.tutorialDone;
+}
+
 // One continuous run: "new game" plays the village tutorial, whose mountain gate leads into
-// the hunting field with the same character. The save is written from the field onward, so a
-// save existing means the tutorial is done and "continue" goes straight to the field.
+// the hunting field with the same character. The save is written from the field onward (and in
+// the village once the tutorial is done); "continue" loads it into the village, replaying the
+// tutorial first if the save predates finishing it.
 void Game::SaveProgress()
 {
-	if (!m_SaveEnabled || !m_Ready || !InField())
+	if (!m_SaveEnabled || !m_Ready || !InPlay())
 		return;
 	if (SaveData::Save(m_Ctx.player))
 	{
@@ -132,11 +140,13 @@ std::unique_ptr<Scene> Game::CreateScene(SceneId id)
 	{
 	case SceneId::Tutorial:
 		m_Ctx.player.Reset();   // new game
-		return std::make_unique<TutorialScene>(m_Ctx);
+		return std::make_unique<TutorialScene>(m_Ctx, false);
 	case SceneId::Continue:
 		if (!SaveData::Load(m_Ctx.player))
 			m_Ctx.player.Reset();
-		return std::make_unique<FieldScene>(m_Ctx, NextSeed());
+		return std::make_unique<TutorialScene>(m_Ctx, m_Ctx.player.tutorialDone);
+	case SceneId::Village:
+		return std::make_unique<TutorialScene>(m_Ctx, m_Ctx.player.tutorialDone);
 	case SceneId::Field:
 		return std::make_unique<FieldScene>(m_Ctx, NextSeed());
 	default:
@@ -184,7 +194,7 @@ void Game::Update(float dt)
 		m_FadeOut += dt / 0.45f;
 		if (m_FadeOut >= 1.f)
 		{
-			SaveProgress();   // leaving the field
+			SaveProgress();   // leaving the field or village
 			if (m_Pending == SceneId::Quit)
 			{
 				m_Quit = true;
@@ -195,7 +205,7 @@ void Game::Update(float dt)
 			JsonWriter e = m_Ctx.monitor.BeginEvent("scene.enter");
 			e.Field("scene", m_Scene->MonitorName());
 			m_Ctx.monitor.Send(e);
-			SaveProgress();   // arriving from the village creates the save right away
+			SaveProgress();   // arriving in the field creates the save right away
 			m_Pending = SceneId::None;
 			m_FadeOut = 0.f;
 			m_FadeIn = 1.f;
@@ -203,7 +213,7 @@ void Game::Update(float dt)
 	}
 	m_FadeIn = std::max(0.f, m_FadeIn - dt / 0.6f);
 
-	if (InField() && (m_AutoSaveT += dt) >= 30.f)
+	if (InPlay() && (m_AutoSaveT += dt) >= 30.f)
 		SaveProgress();
 
 	m_Ctx.monitor.Update(dt);

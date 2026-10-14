@@ -42,6 +42,7 @@ struct PlayerProgress
 	int attr[ATTR_COUNT] = { 5, 5, 5, 5 };
 	float hp = 0.f;
 	std::vector<InventorySlot> inventory;
+	bool tutorialDone = false;         // Haetsal village tutorial finished: the village is a free hub
 
 	void Reset();
 	DerivedStats Stats() const { return ComputeDerived(level, attr); }

@@ -32,6 +32,18 @@ namespace
 		{ L"행운", L"운", L"치명타 피해와 아이템 드롭률이 오릅니다", Color::Rgb(206, 150, 60) },
 	};
 
+	const int PAUSE_ROWS = 4;      // continue, village, new field, title
+	const int RESULT_BUTTONS = 3;  // keep hunting, village, title
+
+	// the result window's buttons share one row along its bottom edge
+	void ResultButtonRect(float px, float py, float pw, float ph, int i, float& x, float& y, float& w, float& h)
+	{
+		w = 232.f;
+		h = 52.f;
+		x = px + pw * 0.5f - (w * RESULT_BUTTONS + 14.f * (RESULT_BUTTONS - 1)) * 0.5f + i * (w + 14.f);
+		y = py + ph - 80.f;
+	}
+
 	void MenuRect(const Renderer* r, int i, float top, float& x, float& y, float& w, float& h)
 	{
 		w = 320.f;
@@ -212,10 +224,10 @@ void FieldScene::UpdateOverlay(float dt)
 			m_Overlay = Overlay::None;
 			return;
 		}
-		moveRow(3);
+		moveRow(PAUSE_ROWS);
 		const float top = m_R->Height() * 0.5f - 60.f;
 		int chosen = in.Pressed(Input::Confirm) ? m_MenuRow : -1;
-		for (int i = 0; i < 3; ++i)
+		for (int i = 0; i < PAUSE_ROWS; ++i)
 		{
 			float x, y, w, h;
 			MenuRect(m_R, i, top, x, y, w, h);
@@ -227,13 +239,15 @@ void FieldScene::UpdateOverlay(float dt)
 		if (chosen == 0)
 			m_Overlay = Overlay::None;
 		else if (chosen == 1)
+			m_Request = SceneId::Village;
+		else if (chosen == 2)
 		{
 			const uint32_t next = m_Seed * 1664525u + 1013904223u;
 			Generate(next);
 			m_Overlay = Overlay::None;
 			m_Toasts.Push(L"새로운 뒷산이 생성되었습니다  (시드 " + std::to_wstring(next % 100000) + L")", Color::Rgb(130, 190, 255));
 		}
-		else if (chosen == 2)
+		else if (chosen == 3)
 			m_Request = SceneId::Title;
 		m_RowAnim += dt;
 		return;
@@ -243,22 +257,25 @@ void FieldScene::UpdateOverlay(float dt)
 	{
 		if (m_OverlayT < 0.9f)
 			return;
-		if (in.Pressed(Input::Left) || in.Pressed(Input::Up)) m_MenuRow = 0;
-		if (in.Pressed(Input::Right) || in.Pressed(Input::Down)) m_MenuRow = 1;
+		if (in.Pressed(Input::Left) || in.Pressed(Input::Up)) m_MenuRow = std::max(0, m_MenuRow - 1);
+		if (in.Pressed(Input::Right) || in.Pressed(Input::Down)) m_MenuRow = std::min(RESULT_BUTTONS - 1, m_MenuRow + 1);
 		const float pw = 780.f, ph = 580.f;
 		const float px = std::floor((m_R->Width() - pw) * 0.5f), py = std::floor((m_R->Height() - ph) * 0.5f);
 		int chosen = in.Pressed(Input::Confirm) ? m_MenuRow : -1;
-		for (int i = 0; i < 2; ++i)
+		for (int i = 0; i < RESULT_BUTTONS; ++i)
 		{
-			const float bx = px + pw * 0.5f - 330.f + i * 340.f, by = py + ph - 80.f;
-			if (in.MouseMoved() && Hit(mx, my, bx, by, 320.f, 52.f))
+			float bx, by, bw, bh;
+			ResultButtonRect(px, py, pw, ph, i, bx, by, bw, bh);
+			if (in.MouseMoved() && Hit(mx, my, bx, by, bw, bh))
 				m_MenuRow = i;
-			if (click && Hit(mx, my, bx, by, 320.f, 52.f))
+			if (click && Hit(mx, my, bx, by, bw, bh))
 				chosen = i;
 		}
 		if (chosen == 0)
 			m_Overlay = Overlay::None;
 		else if (chosen == 1)
+			m_Request = SceneId::Village;
+		else if (chosen == 2)
 			m_Request = SceneId::Title;
 	}
 }
@@ -886,14 +903,14 @@ void FieldScene::DrawPauseMenu()
 	const float W = (float)r->Width(), H = (float)r->Height();
 	const float in = EaseOut(m_OverlayT / 0.2f);
 	Dim(r, 0.55f * in);
-	const float pw = 440.f, ph = 330.f;
+	const float pw = 440.f, ph = 394.f;
 	const float px = std::floor((W - pw) * 0.5f), py = std::floor(H * 0.5f - 150.f);
 	r->DrawPanel(px, py, pw, ph, WindowPanel(), in);
 	const std::wstring title = L"일시 정지";
 	m_Ctx.title.Draw(title, W * 0.5f - m_Ctx.title.Measure(title) * 0.5f, py + 20.f, Fade(INK, in));
-	const wchar_t* labels[3] = { L"계속하기", L"새로운 뒷산에서 다시 사냥", L"타이틀로 돌아가기" };
+	const wchar_t* labels[PAUSE_ROWS] = { L"계속하기", L"마을로 돌아가기", L"새로운 뒷산에서 다시 사냥", L"타이틀로 돌아가기" };
 	const float top = H * 0.5f - 60.f;
-	for (int i = 0; i < 3; ++i)
+	for (int i = 0; i < PAUSE_ROWS; ++i)
 	{
 		float x, y, w, h;
 		MenuRect(r, i, top, x, y, w, h);
@@ -1002,7 +1019,12 @@ void FieldScene::DrawResult()
 	if (m_OverlayT > 0.9f)
 	{
 		const float a = Clamp01((m_OverlayT - 0.9f) / 0.3f);
-		Button(m_Ctx, L"계속 사냥하기", px + pw * 0.5f - 330.f, py + ph - 80.f, 320.f, 52.f, m_MenuRow == 0, a);
-		Button(m_Ctx, L"타이틀로 돌아가기", px + pw * 0.5f + 10.f, py + ph - 80.f, 320.f, 52.f, m_MenuRow == 1, a);
+		const wchar_t* labels[RESULT_BUTTONS] = { L"계속 사냥하기", L"마을로 돌아가기", L"타이틀로" };
+		for (int i = 0; i < RESULT_BUTTONS; ++i)
+		{
+			float bx, by, bw, bh;
+			ResultButtonRect(px, py, pw, ph, i, bx, by, bw, bh);
+			Button(m_Ctx, labels[i], bx, by, bw, bh, m_MenuRow == i, a);
+		}
 	}
 }

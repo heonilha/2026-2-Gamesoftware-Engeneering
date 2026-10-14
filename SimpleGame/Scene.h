@@ -2,8 +2,9 @@
 
 #include "Context.h"
 
-// Tutorial starts a new game; Field follows it with the same character; Continue loads the save.
-enum class SceneId { None, Title, Tutorial, Field, Continue, Quit };
+// Tutorial starts a new game; Field follows it with the same character; Continue loads the save
+// into the village; Village returns there from the field once the tutorial is done.
+enum class SceneId { None, Title, Tutorial, Village, Field, Continue, Quit };
 
 // A game screen (title, tutorial village, hunting field). Scenes never switch themselves;
 // they request the next scene and Game performs the fade transition.
