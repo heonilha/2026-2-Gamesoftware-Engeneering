@@ -40,8 +40,7 @@ bool SaveData::Save(const PlayerProgress& p)
 			out << " " << p.attr[i];
 		out << "\n";
 		out << "hp " << p.hp << "\n";
-		out << "haetsal.tutorial_done " << (p.tutorialDone ? 1 : 0) << "
-";
+		out << "haetsal.tutorial_done " << (p.tutorialDone ? 1 : 0) << "\n";
 		for (const InventorySlot& s : p.inventory)
 			out << "item " << s.item << " " << s.count << "\n";
 		if (!out.good())
