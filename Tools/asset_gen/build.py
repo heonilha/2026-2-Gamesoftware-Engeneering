@@ -31,7 +31,8 @@ OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'SimpleGame', 'Assets'))
 CACHE = os.path.join(HERE, '.cache')
 PAD = 4
 GROUPS = {
-    'atlas': ('characters', 'monsters', 'props'),
+    # 'blender' last: sprites rendered from the 3D assets replace procedural ones of the same name
+    'atlas': ('characters', 'monsters', 'props', 'blender'),
     'portraits': ('portraits',),
     'tex': ('ground',),
 }
@@ -64,11 +65,14 @@ def collect_tasks():
                 name, fn, args = entry[0], entry[1], entry[2]
                 kwargs = entry[3] if len(entry) > 3 else {}
                 tasks.append(dict(group=group, name=name, module=mod_name, fn=fn, args=args, kwargs=kwargs))
+    # Blender-rendered sets win over the procedural drawings (whole animation sets, not frame by frame)
+    blender = importlib.import_module('blender')
+    tasks = [t for t in tasks if t['group'] != 'atlas' or t['module'] == 'blender' or not blender.overrides(t['name'])]
     return tasks
 
 
 # modules whose drawing code is reused by another generator module
-DEPENDS = {'portraits': ('characters',)}
+DEPENDS = {'portraits': ('characters',), 'blender': ('blender_index',)}
 
 
 def task_key(task, module_sources):
