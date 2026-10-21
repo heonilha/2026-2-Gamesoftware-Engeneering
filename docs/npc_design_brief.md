@@ -28,7 +28,7 @@ Claude 앱에서 햇살마을의 스토리와 NPC 행동을 기획할 때 쓰는
 >   NPC끼리의 상호작용은 전혀 없음.**
 > - **대화**: `Assets/dialogue.txt`의 노드 그래프(현재 53개 노드). 노드 하나의 문법은
 >   `speaker`(캐릭터 id 또는 narration) / `face`(normal·happy·worried) / `text` / `next`(다음 노드) /
->   `memory`(그 NPC가 플레이어에 대해 기억하는 한 줄) / `action`(start_quest·greet·finish_tutorial) /
+>   `memory`(그 NPC가 플레이어에 대해 기억하는 한 줄) / `action`(greet) /
 >   `choice`(말투 | 호감도 변화 | 선택지 문장 | 이어질 노드).
 > - **관계 표현**: 말투 3종(다정하게 / 예의 바르게 / 무뚝뚝하게), 호감도 정수 하나, NPC별 기억 문장 목록,
 >   첫인사 말투 기록. 튜토리얼 끝에 이장이 이웃들의 반응을 요약해 줌.

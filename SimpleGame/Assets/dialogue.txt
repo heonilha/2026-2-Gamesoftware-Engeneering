@@ -1,4 +1,4 @@
-# 햇살마을 튜토리얼 대사 스크립트
+# 햇살마을 대사 스크립트
 #
 # [노드ID]
 # speaker: 말하는 캐릭터 id (narration = 독백, 이름표/초상화 없음)
@@ -6,32 +6,17 @@
 # text:    대사 (\n 으로 줄바꿈)
 # next:    다음 노드 (없으면 대화 종료)
 # memory:  이 대사가 나오면 speaker 가 플레이어에 대해 기억하는 한 줄
-# action:  start_quest | greet | finish_tutorial
+# action:  greet (첫인사를 마친 이웃으로 기록)
 # choice:  말투 | 호감도 변화 | 선택지 문장 | 이어질 노드
 
-# ---------------------------------------------------------------- 도착
-[intro_1]
-speaker: narration
-text: 버스가 흙먼지를 일으키며 떠나고, 풀냄새 섞인 봄바람이 불어왔다.
-next: intro_2
-
-[intro_2]
-speaker: narration
-text: 오늘부터 내가 살게 될 곳, 햇살마을. 짐은 미리 부쳐 두었으니 몸만 오면 된다고 했다.
-next: intro_3
-
-[intro_3]
-speaker: narration
-text: 우선 이장님께 인사부터 드리자. 길을 따라 쭉 가면 나오는 광장, 마을회관에 계신다고 했다.
-
 # ---------------------------------------------------------------- 이장
-[elder_intro]
+[elder_greet]
 speaker: elder
 face: happy
 text: 어이구, 자네가 이번에 서울에서 내려온다던 그 청년인가? 먼 길 오느라 고생 많았네!
-next: elder_intro2
+next: elder_greet2
 
-[elder_intro2]
+[elder_greet2]
 speaker: elder
 face: normal
 text: 나는 이 마을 이장 박정만일세. 작은 마을이라 다들 서로 얼굴을 알고 지내지.
@@ -44,80 +29,28 @@ speaker: elder
 face: happy
 text: 허허, 인사성 한번 밝구먼! 자네 같은 사람이 와서 마을이 다 환해지겠어.
 memory: 첫 만남에 밝게 인사해 준 청년
-next: elder_quest
+action: greet
 
 [elder_r_polite]
 speaker: elder
 face: normal
 text: 그래그래, 예의가 바른 사람이구먼. 여기선 편하게 지내게나.
 memory: 예의 바르게 인사한 청년
-next: elder_quest
+action: greet
 
 [elder_r_cold]
 speaker: elder
 face: worried
 text: 어, 어흠… 그래, 이사 오느라 피곤하겠지. 너무 긴장하지 말게.
 memory: 첫 만남에 조금 퉁명스러웠던 청년
-next: elder_quest
+action: greet
 
-[elder_quest]
-speaker: elder
-face: normal
-text: 그럼 이장으로서 부탁 하나 하지. 앞으로 자주 볼 이웃 세 사람한테 인사를 드리고 오게.
-next: elder_quest2
-
-[elder_quest2]
-speaker: elder
-face: normal
-text: 잡화점의 소희, 동쪽 밭의 덕배, 그리고 남쪽 연못가 정자에 계신 순자 할머니일세.
-action: start_quest
-next: elder_quest3
-
-[elder_quest3]
-speaker: elder
-face: happy
-text: 시골 사람들은 첫인사를 오래 기억한다네. 마음을 담아서 인사하게나!
-
-[elder_waiting]
-speaker: elder
-face: normal
-text: 아직 인사 못 드린 분이 있는 모양이구먼. 오른쪽 위 지도에 느낌표로 표시된 곳을 찾아가 보게.
-
-[elder_finish]
-speaker: elder
-face: happy
-text: 오, 벌써 다 돌고 왔는가? 발이 빠르구먼!
-next: elder_finish2
-
-[elder_finish2]
-speaker: elder
-face: normal
-text: {summary}
-next: elder_finish3
-
-[elder_finish3]
-speaker: elder
-face: happy
-text: 이제 자네도 어엿한 햇살마을 사람일세. 앞으로 잘 지내보세나!
-next: elder_finish4
-
-[elder_finish4]
-speaker: elder
-face: worried
-text: 참, 요즘 뒷산에 슬라임이며 멧돼지가 부쩍 늘었다는구먼. 몸도 풀 겸 한번 둘러봐 주겠나? 북동쪽 숲길 끝이 뒷산 입구일세.
-action: finish_tutorial
-
-[elder_after]
+[elder_again]
 speaker: elder
 face: happy
 text: 뒷산에는 가 봤나? 북동쪽 숲길 끝 나무 관문으로 들어가면 된다네. 무리하지는 말게!
 
 # ---------------------------------------------------------------- 한소희 (잡화점)
-[sohee_early]
-speaker: sohee
-face: happy
-text: 어? 처음 보는 얼굴이네요! 이장님께 먼저 인사드리고 오세요. 광장 마을회관에 계실 거예요.
-
 [sohee_greet]
 speaker: sohee
 face: happy
@@ -169,11 +102,6 @@ face: worried
 text: …아, 어서 오세요. 뭐 찾으시는 거라도 있으세요?
 
 # ---------------------------------------------------------------- 김덕배 (농부)
-[deokbae_early]
-speaker: deokbae
-face: normal
-text: 음? 누구여? 이장님한테 먼저 인사허고 와. 저기 광장 회관에 계실 거여.
-
 [deokbae_greet]
 speaker: deokbae
 face: normal
@@ -225,11 +153,6 @@ face: normal
 text: …바쁘니께 볼일 있으면 얼른 말혀.
 
 # ---------------------------------------------------------------- 정순자 할머니 (정자)
-[sunja_early]
-speaker: sunja
-face: happy
-text: 아이고, 누구 집 손주여? 이장한테 먼저 가 봐. 새로 온 사람은 이장이 챙겨야 혀~
-
 [sunja_greet]
 speaker: sunja
 face: happy

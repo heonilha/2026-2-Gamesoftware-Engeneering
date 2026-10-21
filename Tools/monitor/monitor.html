@@ -250,7 +250,7 @@ function villageCard(z, world, now) {
       <td class="num">${fmt(n.player_dist, 1)}</td>
       <td><span class="aff">${bar((aff + 10) / 20, aff >= 0 ? "--pink" : "--ink-3")}<span class="num">${aff > 0 ? "+" : ""}${aff}</span></span></td>
       <td>${n.tone ? esc(TONE[n.tone] || n.tone) : `<span style="color:var(--ink-3)">–</span>`}</td>
-      <td>${n.quest_target ? (n.greeted ? chip("인사 완료", "--ok", "--ok-soft") : chip("미완료", "--ink-3", "--muted-soft")) : ""}</td>
+      <td>${n.role !== "walker" ? (n.greeted ? chip("인사 완료", "--ok", "--ok-soft") : chip("미완료", "--ink-3", "--muted-soft")) : ""}</td>
       <td class="mem" title="${esc((n.memories || []).join("\n"))}">${mem ? `「${esc(mem)}」 ${n.memories.length > 1 ? `<small>외 ${n.memories.length - 1}</small>` : ""}` : ""}</td>
     </tr>`;
   }).join("");
@@ -261,11 +261,11 @@ function villageCard(z, world, now) {
         ${stat("NPC", fmt(s.npcs), `주민 ${fmt(s.residents)} · 배회 ${fmt(s.walkers)}`)}
         ${stat("대화 중", fmt(s.talking))}
         ${stat("이동 중", fmt(s.walking))}
-        ${stat("인사", `${fmt(s.greeted)}<small> / ${fmt(s.greet_targets)}</small>`)}
+        ${stat("인사", `${fmt(s.greeted)}<small> / ${fmt(s.residents)}</small>`)}
         ${stat("평균 호감도", fmt(s.avg_affinity, 1))}
         ${stat("몬스터", fmt(s.mobs || 0))}
       </div>
-      <div class="quest">퀘스트 ${fmt(s.quest_stage)}단계 · <b>${esc(s.quest || "–")}</b>${s.mode ? ` · 진행 상태 ${esc({ explore: "탐색", dialogue: "대화", summary: "결과 화면" }[s.mode] || s.mode)}` : ""}</div>
+      ${s.mode ? `<div class="quest">진행 상태 <b>${esc({ explore: "탐색", dialogue: "대화" }[s.mode] || s.mode)}</b></div>` : ""}
       <div class="split">
         <div>${minimap(points, z.player)}<div class="legend">${Object.entries(NPC_STATE).map(([, v]) => `<span style="--c:var(${v[1]})">${v[0]}</span>`).join("")}</div></div>
         <div class="table-wrap"><table>

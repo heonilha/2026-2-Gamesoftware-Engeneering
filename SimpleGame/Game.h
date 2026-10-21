@@ -24,7 +24,7 @@ public:
 	bool WantsQuit() const { return m_Quit; }
 	void OnWindowClose();   // saves the character if the window is closed while hunting
 	void SetInputEnabled(bool enabled) { m_Ctx.input.SetEnabled(enabled); }
-	// Scripted scene for --shot captures: 0-6 tutorial, 10 title, 11+ hunting field.
+	// Scripted scene for --shot captures: 0-6 village, 10 title, 11+ hunting field.
 	void SetDebugScene(int scene, uint32_t seed, bool hasSeed);
 	void RequestScreenshot(const std::string& path) { m_ScreenshotPath = path; }
 	// Live state feed to the monitoring server (Tools/monitor). Off unless configured.

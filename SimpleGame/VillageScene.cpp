@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include "TutorialScene.h"
+#include "VillageScene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,9 +49,6 @@ namespace
 		return nullptr;
 	}
 
-	const char* TARGETS[] = { "sohee", "deokbae", "sunja" };
-	const wchar_t* TARGET_LABELS[] = { L"잡화점 · 한소희", L"동쪽 밭 · 김덕배", L"연못 정자 · 정순자 할머니" };
-
 	const wchar_t* ToneLabel(const std::string& tone)
 	{
 		if (tone == "friendly") return L"다정하게";
@@ -76,40 +73,26 @@ namespace
 		default: return "down";
 		}
 	}
-
-	const wchar_t* StageLabel(int stage)
-	{
-		switch (stage)
-		{
-		case 0: return L"광장의 이장님께 인사드리기";
-		case 1: return L"이웃 세 사람에게 인사하기";
-		case 2: return L"이장님께 돌아가 보고하기";
-		default: return L"뒷산 관문으로 가기";
-		}
-	}
-
 }
 
 // ---------------------------------------------------------------------------
 // setup
 // ---------------------------------------------------------------------------
-TutorialScene::TutorialScene(GameContext& ctx, bool returning)
-	: Scene(ctx), m_Returning(returning), m_R(ctx.r), m_Atlas(ctx.atlas), m_Portraits(ctx.portraits), m_Dialogues(ctx.dialogues),
+VillageScene::VillageScene(GameContext& ctx, bool atGate)
+	: Scene(ctx), m_R(ctx.r), m_Atlas(ctx.atlas), m_Portraits(ctx.portraits), m_Dialogues(ctx.dialogues),
 	m_Input(ctx.input), m_Text(ctx.text), m_TextBold(ctx.textBold), m_Small(ctx.small), m_SmallBold(ctx.smallBold),
 	m_Title(ctx.title), m_Dot(ctx.dot), m_Rng(1234u)
 {
 	m_Shadow = m_Atlas.Get("shadow");
-	m_MarkQuest = m_Atlas.Get("marker_quest");
-	m_MarkReturn = m_Atlas.Get("marker_return");
+	m_MarkGate = m_Atlas.Get("marker_quest");
 	m_Heart = m_Atlas.Get("heart");
-	m_HeartEmpty = m_Atlas.Get("heart_empty");
 
 	m_Chars.reserve(16);
 	AddCharacter("player", 20.f, 83.f, Facing::Right);
-	AddCharacter("elder", 60.8f, 55.4f, Facing::Down);
-	m_Chars[AddCharacter("sohee", 72.3f, 50.6f, Facing::Down)].questTarget = true;
-	m_Chars[AddCharacter("deokbae", 86.6f, 57.9f, Facing::Down)].questTarget = true;
-	m_Chars[AddCharacter("sunja", 60.6f, 85.8f, Facing::Down)].questTarget = true;
+	m_Chars[AddCharacter("elder", 60.8f, 55.4f, Facing::Down)].resident = true;
+	m_Chars[AddCharacter("sohee", 72.3f, 50.6f, Facing::Down)].resident = true;
+	m_Chars[AddCharacter("deokbae", 86.6f, 57.9f, Facing::Down)].resident = true;
+	m_Chars[AddCharacter("sunja", 60.6f, 85.8f, Facing::Down)].resident = true;
 
 	std::vector<Vec2> reserved;
 	for (const Character& c : m_Chars)
@@ -141,32 +124,24 @@ TutorialScene::TutorialScene(GameContext& ctx, bool returning)
 		m_Particles.push_back(p);
 	}
 
-	if (m_Returning)
+	if (atGate)
 	{
-		// no intro: neighbours are already greeted, and coming home restores health
-		m_Stage = 3;
-		m_IntroStarted = true;
-		for (Character& c : m_Chars)
-			if (c.questTarget)
-				c.greeted = true;
-		m_GreetedCount = 3;
 		Character& p = m_Chars[0];
 		p.x = MOUNTAIN_GATE.x - 0.6f;
 		p.y = MOUNTAIN_GATE.y + 1.2f;
 		p.facing = Facing::Down;
-		m_Ctx.player.hp = (float)m_Ctx.player.Stats().maxHp;
-		m_TitleT = 0.f;
 	}
+	m_Ctx.player.hp = (float)m_Ctx.player.Stats().maxHp;   // coming home restores health
 
 	UpdateCamera(0.f, true);
 }
 
-TutorialScene::~TutorialScene()
+VillageScene::~VillageScene()
 {
 	m_World.Release(m_R);
 }
 
-int TutorialScene::AddCharacter(const std::string& id, float x, float y, Facing f)
+int VillageScene::AddCharacter(const std::string& id, float x, float y, Facing f)
 {
 	Character c;
 	c.id = id;
@@ -178,7 +153,7 @@ int TutorialScene::AddCharacter(const std::string& id, float x, float y, Facing 
 	return (int)m_Chars.size() - 1;
 }
 
-int TutorialScene::FindCharacter(const std::string& id) const
+int VillageScene::FindCharacter(const std::string& id) const
 {
 	for (size_t i = 0; i < m_Chars.size(); ++i)
 		if (m_Chars[i].id == id)
@@ -186,7 +161,7 @@ int TutorialScene::FindCharacter(const std::string& id) const
 	return -1;
 }
 
-float TutorialScene::Rand01()
+float VillageScene::Rand01()
 {
 	return std::uniform_real_distribution<float>(0.f, 1.f)(m_Rng);
 }
@@ -194,20 +169,11 @@ float TutorialScene::Rand01()
 // ---------------------------------------------------------------------------
 // update
 // ---------------------------------------------------------------------------
-void TutorialScene::Update(float dt)
+void VillageScene::Update(float dt)
 {
 	m_Time += dt;
 
 	m_Fade = std::max(0.f, m_Fade - dt / 1.4f);
-	if (!m_IntroStarted)
-	{
-		m_IntroDelay -= dt;
-		if (m_IntroDelay <= 0.f)
-		{
-			m_IntroStarted = true;
-			StartDialogue("intro_1", -1);
-		}
-	}
 
 	switch (m_Mode)
 	{
@@ -227,15 +193,6 @@ void TutorialScene::Update(float dt)
 		m_Chars[0].moving = false;
 		UpdateDialogue(dt);
 		break;
-	case Mode::Summary:
-		m_Chars[0].moving = false;
-		m_SummaryT += dt;
-		if (m_SummaryT > 0.8f && m_Input.Pressed(Input::Confirm))
-		{
-			m_Mode = Mode::Explore;
-			PushToast(L"새 목표 : 북동쪽 숲길 끝, 뒷산 입구로 가기", GOLD, false);
-		}
-		break;
 	}
 
 	UpdateNpcs(dt);
@@ -251,7 +208,7 @@ void TutorialScene::Update(float dt)
 	}
 }
 
-void TutorialScene::UpdatePlayer(float dt)
+void VillageScene::UpdatePlayer(float dt)
 {
 	Character& p = m_Chars[0];
 	float sx = 0.f, sy = 0.f;
@@ -278,7 +235,7 @@ void TutorialScene::UpdatePlayer(float dt)
 	p.animTime += dt;
 }
 
-bool TutorialScene::HitsCharacter(const Character& self, float x, float y) const
+bool VillageScene::HitsCharacter(const Character& self, float x, float y) const
 {
 	for (const Character& c : m_Chars)
 	{
@@ -291,7 +248,7 @@ bool TutorialScene::HitsCharacter(const Character& self, float x, float y) const
 	return false;
 }
 
-void TutorialScene::MoveCharacter(Character& c, float dx, float dy)
+void VillageScene::MoveCharacter(Character& c, float dx, float dy)
 {
 	auto blocked = [&](float x, float y) { return m_World.Blocked(x, y, CHAR_RADIUS) || HitsCharacter(c, x, y); };
 	if (!blocked(c.x + dx, c.y + dy))
@@ -305,13 +262,13 @@ void TutorialScene::MoveCharacter(Character& c, float dx, float dy)
 		c.y += dy;
 }
 
-bool TutorialScene::NearGate() const
+bool VillageScene::NearGate() const
 {
 	const float dx = m_Chars[0].x - MOUNTAIN_GATE.x, dy = m_Chars[0].y - MOUNTAIN_GATE.y;
-	return m_Stage >= 3 && dx * dx + dy * dy < 2.6f * 2.6f;
+	return dx * dx + dy * dy < 2.6f * 2.6f;
 }
 
-int TutorialScene::NearestTalkable() const
+int VillageScene::NearestTalkable() const
 {
 	const Character& p = m_Chars[0];
 	int best = -1;
@@ -329,7 +286,7 @@ int TutorialScene::NearestTalkable() const
 	return best;
 }
 
-void TutorialScene::UpdateNpcs(float dt)
+void VillageScene::UpdateNpcs(float dt)
 {
 	const Character& p = m_Chars[0];
 	for (size_t i = 1; i < m_Chars.size(); ++i)
@@ -390,12 +347,12 @@ void TutorialScene::UpdateNpcs(float dt)
 	}
 }
 
-void TutorialScene::UpdateCamera(float dt, bool snap)
+void VillageScene::UpdateCamera(float dt, bool snap)
 {
 	WorldView::Follow(m_Cam, m_Chars[0].x, m_Chars[0].y, dt, snap);
 }
 
-void TutorialScene::UpdateParticles(float dt, float dcx, float dcy)
+void VillageScene::UpdateParticles(float dt, float dcx, float dcy)
 {
 	const float W = (float)m_R->Width(), H = (float)m_R->Height();
 	for (Particle& p : m_Particles)
@@ -412,7 +369,7 @@ void TutorialScene::UpdateParticles(float dt, float dcx, float dcy)
 // ---------------------------------------------------------------------------
 // dialogue
 // ---------------------------------------------------------------------------
-void TutorialScene::StartTalk(int npc)
+void VillageScene::StartTalk(int npc)
 {
 	Character& c = m_Chars[npc];
 	Character& p = m_Chars[0];
@@ -424,9 +381,9 @@ void TutorialScene::StartTalk(int npc)
 
 	std::string node;
 	if (c.id == "elder")
-		node = m_Stage == 0 ? "elder_intro" : (m_Stage == 1 ? "elder_waiting" : (m_Stage == 2 ? "elder_finish" : "elder_after"));
-	else if (c.questTarget)
-		node = m_Stage == 0 ? c.id + "_early" : (!c.greeted ? c.id + "_greet" : c.id + "_again_" + (c.tone.empty() ? "polite" : c.tone));
+		node = !c.greeted ? "elder_greet" : "elder_again";
+	else if (c.resident)
+		node = !c.greeted ? c.id + "_greet" : c.id + "_again_" + (c.tone.empty() ? "polite" : c.tone);
 	else
 		node = c.id + "_bark" + std::to_string(1 + (c.barkIndex++ % 3));
 	StartDialogue(node, npc);
@@ -436,7 +393,7 @@ void TutorialScene::StartTalk(int npc)
 	m_Ctx.monitor.Send(e);
 }
 
-void TutorialScene::StartDialogue(const std::string& nodeId, int npc)
+void VillageScene::StartDialogue(const std::string& nodeId, int npc)
 {
 	const DialogueNode* node = m_Dialogues.Find(nodeId);
 	if (!node)
@@ -450,17 +407,17 @@ void TutorialScene::StartDialogue(const std::string& nodeId, int npc)
 	ShowNode(node);
 }
 
-float TutorialScene::DialogueTextX(bool portrait) const
+float VillageScene::DialogueTextX(bool portrait) const
 {
 	return 48.f + (portrait ? 330.f : 44.f);
 }
 
-float TutorialScene::DialogueTextWidth(bool portrait) const
+float VillageScene::DialogueTextWidth(bool portrait) const
 {
 	return (m_R->Width() - 48.f - 44.f) - DialogueTextX(portrait);
 }
 
-void TutorialScene::ShowNode(const DialogueNode* node)
+void VillageScene::ShowNode(const DialogueNode* node)
 {
 	if (!node)
 	{
@@ -476,9 +433,6 @@ void TutorialScene::ShowNode(const DialogueNode* node)
 	d.nodeT = 0.f;
 
 	d.text = node->text;
-	const size_t pos = d.text.find(L"{summary}");
-	if (pos != std::wstring::npos)
-		d.text.replace(pos, 9, BuildSummary());
 
 	const SpeakerInfo* sp = FindSpeaker(node->speaker);
 	const std::string portrait = (sp && sp->portrait[0]) ? sp->portrait : "";
@@ -508,7 +462,7 @@ void TutorialScene::ShowNode(const DialogueNode* node)
 		RunAction(a, speakerIdx);
 }
 
-void TutorialScene::UpdateDialogue(float dt)
+void VillageScene::UpdateDialogue(float dt)
 {
 	DialogueState& d = m_Dlg;
 	d.nodeT += dt;
@@ -549,7 +503,7 @@ void TutorialScene::UpdateDialogue(float dt)
 	}
 }
 
-void TutorialScene::Choose(const DialogueChoice& c)
+void VillageScene::Choose(const DialogueChoice& c)
 {
 	if (m_Dlg.npc >= 0)
 	{
@@ -570,66 +524,25 @@ void TutorialScene::Choose(const DialogueChoice& c)
 	ShowNode(m_Dialogues.Find(c.next));
 }
 
-void TutorialScene::RunAction(const std::string& action, int npc)
+void VillageScene::RunAction(const std::string& action, int npc)
 {
-	const int stageBefore = m_Stage;
-	RunActionImpl(action, npc);
-	if (m_Stage != stageBefore)
-	{
-		JsonWriter e = m_Ctx.monitor.BeginEvent("quest.stage");
-		e.Field("zone", "village.haetsal").Field("stage", m_Stage).Field("label", StageLabel(m_Stage));
-		m_Ctx.monitor.Send(e);
-	}
-}
-
-void TutorialScene::RunActionImpl(const std::string& action, int npc)
-{
-	if (action == "start_quest")
-	{
-		m_Stage = 1;
-		PushToast(L"새 목표 : 이웃 세 사람에게 인사하기", GOLD, false);
-	}
-	else if (action == "greet" && npc >= 0 && !m_Chars[npc].greeted)
+	if (action == "greet" && npc >= 0 && !m_Chars[npc].greeted)
 	{
 		m_Chars[npc].greeted = true;
 		++m_GreetedCount;
-		if (m_GreetedCount >= 3 && m_Stage == 1)
-		{
-			m_Stage = 2;
-			PushToast(L"모든 이웃과 인사를 나눴습니다! 이장님께 돌아가세요", GOLD, false);
-		}
-	}
-	else if (action == "finish_tutorial")
-	{
-		m_Stage = 3;
-		m_Ctx.player.tutorialDone = true;
-		m_PendingSummary = true;
 	}
 }
 
-void TutorialScene::EndDialogue()
+void VillageScene::EndDialogue()
 {
-	const bool wasIntro = m_Dlg.node && m_Dlg.node->id.compare(0, 5, "intro") == 0;
 	m_Dlg = DialogueState();
-	if (m_PendingSummary)
-	{
-		m_PendingSummary = false;
-		m_SummaryT = 0.f;
-		m_Mode = Mode::Summary;
-	}
-	else
-		m_Mode = Mode::Explore;
-	if (wasIntro)
-	{
-		m_TitleT = 0.f;
-		PushToast(L"새 목표 : 광장의 이장님께 인사드리기", GOLD, false);
-	}
+	m_Mode = Mode::Explore;
 }
 
 // ---------------------------------------------------------------------------
 // monitoring
 // ---------------------------------------------------------------------------
-void TutorialScene::ReportZones(JsonWriter& w) const
+void VillageScene::ReportZones(JsonWriter& w) const
 {
 	int talking = 0, walking = 0, residents = 0, affinitySum = 0;
 	for (size_t i = 1; i < m_Chars.size(); ++i)
@@ -658,11 +571,8 @@ void TutorialScene::ReportZones(JsonWriter& w) const
 		.Field("walking", walking)
 		.Field("idle", npcCount - talking - walking)
 		.Field("greeted", m_GreetedCount)
-		.Field("greet_targets", (int)(sizeof(TARGETS) / sizeof(TARGETS[0])))
 		.Field("avg_affinity", residents > 0 ? (double)affinitySum / residents : 0.0)
-		.Field("quest_stage", m_Stage)
-		.Field("quest", StageLabel(m_Stage))
-		.Field("mode", m_Mode == Mode::Dialogue ? "dialogue" : (m_Mode == Mode::Summary ? "summary" : "explore"))
+		.Field("mode", m_Mode == Mode::Dialogue ? "dialogue" : "explore")
 		.Field("mobs", 0)
 		.EndObject();
 	w.Key("player").BeginObject().Field("x", (double)p.x).Field("y", (double)p.y).EndObject();
@@ -679,7 +589,7 @@ void TutorialScene::ReportZones(JsonWriter& w) const
 			state = "walking";
 		else if (c.ambient && c.idle > 0.f)
 			state = "resting";
-		const char* role = c.id == "elder" ? "elder" : (c.questTarget ? "neighbour" : "walker");
+		const char* role = c.id == "elder" ? "elder" : (c.resident ? "neighbour" : "walker");
 		const float dx = c.x - p.x, dy = c.y - p.y;
 
 		w.BeginObject()
@@ -693,8 +603,7 @@ void TutorialScene::ReportZones(JsonWriter& w) const
 			.Field("player_dist", (double)std::sqrt(dx * dx + dy * dy))
 			.Field("affinity", c.affinity)
 			.Field("tone", c.tone)
-			.Field("greeted", c.greeted)
-			.Field("quest_target", c.questTarget);
+			.Field("greeted", c.greeted);
 		w.Key("memories").BeginArray();
 		for (const std::wstring& m : c.memories)
 			w.Value(m);
@@ -705,37 +614,7 @@ void TutorialScene::ReportZones(JsonWriter& w) const
 	w.EndObject();
 }
 
-std::wstring TutorialScene::BuildSummary() const
-{
-	std::vector<const wchar_t*> cold;
-	int friendly = 0;
-	for (const char* id : TARGETS)
-	{
-		const int idx = FindCharacter(id);
-		if (idx < 0)
-			continue;
-		if (m_Chars[idx].tone == "cold")
-			cold.push_back(FindSpeaker(id)->shortName);
-		else if (m_Chars[idx].tone == "friendly")
-			++friendly;
-	}
-	if (cold.empty())
-	{
-		if (friendly == 3)
-			return L"소희도, 덕배도, 순자 할머니도 다들 자네 칭찬뿐이더구먼. 벌써 마을 인기인이야!";
-		return L"다들 자네가 예의 바르고 성실해 보인다더군. 시작이 아주 좋아!";
-	}
-	std::wstring who;
-	if (cold.size() == 1)
-		who = std::wstring(cold[0]) + L"는";
-	else if (cold.size() == 2)
-		who = std::wstring(cold[0]) + L"랑 " + cold[1] + L"는";
-	else
-		who = L"세 사람 모두";
-	return who + L" 자네가 조금 쌀쌀맞았다고 서운해하는 눈치더구먼. 시골 인심은 한 번에 쌓이는 게 아니니 천천히 다가가 보게.";
-}
-
-void TutorialScene::PushToast(const std::wstring& text, const Color& accent, bool heart)
+void VillageScene::PushToast(const std::wstring& text, const Color& accent, bool heart)
 {
 	m_Toasts.Push(text, accent, heart ? m_Heart : nullptr);
 }
@@ -743,16 +622,10 @@ void TutorialScene::PushToast(const std::wstring& text, const Color& accent, boo
 // ---------------------------------------------------------------------------
 // debug scenes (used by --shot to capture screenshots without input)
 // ---------------------------------------------------------------------------
-void TutorialScene::SetupDebug(int scene)
+void VillageScene::SetupDebug(int scene)
 {
 	Character& p = m_Chars[0];
 	m_Fade = 0.f;
-	if (scene == 0)
-	{
-		m_IntroDelay = 0.f;
-		return;
-	}
-	m_IntroStarted = true;
 	m_Mode = Mode::Explore;
 	m_Dlg = DialogueState();
 	switch (scene)
@@ -762,7 +635,6 @@ void TutorialScene::SetupDebug(int scene)
 		m_TitleT = 1.5f;
 		break;
 	case 2: // choice dialogue at the shop
-		m_Stage = 1;
 		p.x = 71.6f; p.y = 52.2f; p.facing = Facing::Up;
 		StartDialogue("sohee_greet2", FindCharacter("sohee"));
 		m_Dlg.reveal = (float)m_Dlg.total;
@@ -771,37 +643,15 @@ void TutorialScene::SetupDebug(int scene)
 		m_Dlg.boxT = 1.f;
 		break;
 	case 3: // farm
-		m_Stage = 1;
 		p.x = 86.f; p.y = 55.2f; p.facing = Facing::Right;
 		break;
 	case 4: // pond & pavilion
-		m_Stage = 1;
 		p.x = 62.f; p.y = 87.5f; p.facing = Facing::Left;
 		break;
-	case 5: // tutorial summary
-	{
-		m_Stage = 3;
-		const char* ids[] = { "elder", "sohee", "deokbae", "sunja" };
-		const std::string tones[] = { "friendly", "friendly", "polite", "cold" };
-		const int aff[] = { 12, 15, 10, -10 };
-		const wchar_t* mem[] = { L"첫 만남에 밝게 인사해 준 청년", L"가게를 예쁘다고 칭찬해 준 사람", L"모르는 걸 솔직하게 인정한 청년", L"걱정을 귀찮아하던 총각" };
-		for (int i = 0; i < 4; ++i)
-		{
-			Character& c = m_Chars[FindCharacter(ids[i])];
-			c.tone = tones[i];
-			c.affinity = aff[i];
-			c.greeted = true;
-			c.memories.push_back(mem[i]);
-		}
-		m_Mode = Mode::Summary;
-		m_SummaryT = 2.f;
-		break;
-	}
-	case 6: // tutorial finished, standing at the mountain gate
-		m_Stage = 3;
+	case 6: // standing at the mountain gate
 		p.x = MOUNTAIN_GATE.x - 0.6f; p.y = MOUNTAIN_GATE.y + 1.2f; p.facing = Facing::Up;
 		break;
-	default: // bus stop after the intro
+	default: // bus stop
 		m_TitleT = 1.2f;
 		break;
 	}
@@ -811,12 +661,12 @@ void TutorialScene::SetupDebug(int scene)
 // ---------------------------------------------------------------------------
 // rendering
 // ---------------------------------------------------------------------------
-void TutorialScene::WorldToScreen(float wx, float wy, float& sx, float& sy) const
+void VillageScene::WorldToScreen(float wx, float wy, float& sx, float& sy) const
 {
 	WorldView::ToScreen(m_R, m_Cam, wx, wy, sx, sy);
 }
 
-void TutorialScene::Render()
+void VillageScene::Render()
 {
 	m_R->BeginFrame(Color(0.16f, 0.24f, 0.18f));
 
@@ -827,25 +677,19 @@ void TutorialScene::Render()
 	DrawParticles();
 	DrawOverlays();
 
-	if (m_Mode != Mode::Summary)
-	{
-		DrawObjectives();
-		DrawMinimap();
-		m_Toasts.Draw(m_Ctx, (float)m_R->Width() - 34.f, 196.f);
-		if (m_Mode == Mode::Explore)
-			DrawControls();
-		DrawTitle();
-	}
+	DrawMinimap();
+	m_Toasts.Draw(m_Ctx, (float)m_R->Width() - 34.f, 196.f);
+	if (m_Mode == Mode::Explore)
+		DrawControls();
+	DrawTitle();
 	if (m_Mode == Mode::Dialogue)
 		DrawDialogue();
-	if (m_Mode == Mode::Summary)
-		DrawSummary();
 	if (m_Fade > 0.f)
 		m_R->DrawRect(0.f, 0.f, (float)m_R->Width(), (float)m_R->Height(), Color(0.02f, 0.02f, 0.04f, m_Fade));
 	m_R->Flush();
 }
 
-void TutorialScene::DrawWorld()
+void VillageScene::DrawWorld()
 {
 	std::vector<WorldView::Actor> actors;
 	actors.reserve(m_Chars.size());
@@ -862,24 +706,23 @@ void TutorialScene::DrawWorld()
 	WorldView::DrawWorld(m_Ctx, m_World, m_Cam, actors, WORLD_TINT);
 }
 
-void TutorialScene::DrawCharacter(const Character& c, float sx, float sy)
+void VillageScene::DrawCharacter(const Character& c, float sx, float sy)
 {
 	// each neighbour breathes on its own phase so a crowd never moves in unison
 	const float idleT = m_Time + c.x * 0.37f + c.y * 0.21f;
 	m_Atlas.Draw(m_R, c.sprites.Pick(c.facing, c.moving, c.animTime, idleT), sx, sy, WORLD_TINT, c.facing == Facing::Right);
 }
 
-void TutorialScene::DrawWorldUi()
+void VillageScene::DrawWorldUi()
 {
 	if (m_Mode != Mode::Explore)
 		return;
 	const Character& p = m_Chars[0];
 	const int near = NearestTalkable();
-	if (m_Stage >= 3)
 	{
 		float gx, gy;
 		WorldToScreen(MOUNTAIN_GATE.x - 0.4f, MOUNTAIN_GATE.y - 1.0f, gx, gy);
-		m_Atlas.Draw(m_R, m_MarkQuest, gx, gy - 176.f + std::sin(m_Time * 3.f) * 3.f, Color(1.f, 1.f, 1.f, 1.f));
+		m_Atlas.Draw(m_R, m_MarkGate, gx, gy - 176.f + std::sin(m_Time * 3.f) * 3.f, Color(1.f, 1.f, 1.f, 1.f));
 		if (NearGate() && near < 0)
 		{
 			WorldToScreen(p.x, p.y, gx, gy);
@@ -900,15 +743,6 @@ void TutorialScene::DrawWorldUi()
 		WorldToScreen(c.x, c.y, sx, sy);
 		const SpeakerInfo* sp = FindSpeaker(c.id);
 
-		const Sprite* mk = nullptr;
-		if (c.id == "elder")
-			mk = m_Stage == 0 ? m_MarkQuest : (m_Stage == 2 ? m_MarkReturn : nullptr);
-		else if (c.questTarget && m_Stage == 1 && !c.greeted)
-			mk = m_MarkQuest;
-		const float bob = std::sin(m_Time * 3.f + (float)i) * 3.f;
-		if (mk)
-			m_Atlas.Draw(m_R, mk, sx, sy - 104.f + bob, Color(1.f, 1.f, 1.f, 1.f));
-
 		const float dx = c.x - p.x, dy = c.y - p.y;
 		const float d2 = dx * dx + dy * dy;
 		if (sp && d2 < 64.f)
@@ -916,7 +750,7 @@ void TutorialScene::DrawWorldUi()
 			const float a = Clamp01((64.f - d2) / 24.f);
 			const std::wstring& name = sp->name;
 			const float w = m_SmallBold.Measure(name) + 20.f;
-			const float y = sy - (mk ? 170.f : 128.f);
+			const float y = sy - 128.f;
 			PanelStyle st;
 			st.radius = 11.f;
 			st.fillTop = Fade(sp->plate, 0.9f);
@@ -944,7 +778,7 @@ void TutorialScene::DrawWorldUi()
 	}
 }
 
-void TutorialScene::DrawParticles()
+void VillageScene::DrawParticles()
 {
 	for (const Particle& p : m_Particles)
 	{
@@ -954,7 +788,7 @@ void TutorialScene::DrawParticles()
 	}
 }
 
-void TutorialScene::DrawOverlays()
+void VillageScene::DrawOverlays()
 {
 	const float W = (float)m_R->Width(), H = (float)m_R->Height();
 	PanelStyle warm;
@@ -974,7 +808,7 @@ void TutorialScene::DrawOverlays()
 	m_R->DrawPanel(W * 0.12f, H * 0.14f, W * 0.76f, H * 0.72f, vig);
 }
 
-void TutorialScene::DrawTitle()
+void VillageScene::DrawTitle()
 {
 	if (m_TitleT < 0.f)
 		return;
@@ -992,66 +826,7 @@ void TutorialScene::DrawTitle()
 	m_Small.DrawShadowed(sub, W * 0.5f - sw * 0.5f, lineY - 12.f, Fade(Color(1.f, 0.94f, 0.82f), a), Color(0.f, 0.f, 0.f, 0.5f * a), 2.f);
 }
 
-void TutorialScene::DrawObjectives()
-{
-	struct Line { std::wstring text; bool done; int indent; };
-	std::vector<Line> lines;
-	if (m_Returning)
-		lines.push_back({ L"북동쪽 숲길 끝, 뒷산 입구에서 사냥 계속하기", false, 0 });
-	else if (m_Stage == 0)
-		lines.push_back({ L"광장의 이장님께 인사드리기", false, 0 });
-	else
-	{
-		lines.push_back({ L"이장님께 인사드리기", true, 0 });
-		lines.push_back({ L"이웃 세 사람과 인사하기  (" + std::to_wstring(m_GreetedCount) + L"/3)", m_Stage >= 2, 0 });
-		for (int i = 0; i < 3; ++i)
-		{
-			const int idx = FindCharacter(TARGETS[i]);
-			lines.push_back({ TARGET_LABELS[i], idx >= 0 && m_Chars[idx].greeted, 1 });
-		}
-		if (m_Stage >= 2)
-			lines.push_back({ L"이장님께 돌아가 보고하기", m_Stage >= 3, 0 });
-		if (m_Stage >= 3)
-		{
-			lines.push_back({ L"튜토리얼 완료!", true, 0 });
-			lines.push_back({ L"북동쪽 숲길 끝, 뒷산 입구로 가기", false, 0 });
-		}
-	}
-
-	const float x = 24.f, y = 24.f, w = 384.f;
-	const float h = 62.f + lines.size() * 28.f;
-	m_R->DrawPanel(x, y, w, h, DarkPanel());
-
-	PanelStyle chip;
-	chip.radius = 9.f;
-	chip.fillTop = Color::Rgb(250, 214, 132);
-	chip.fillBottom = Color::Rgb(226, 170, 84);
-	chip.shadow.a = 0.f;
-	const std::wstring tag = m_Returning ? L"햇살마을" : L"튜토리얼";
-	const float cw = m_SmallBold.Measure(tag) + 18.f;
-	m_R->DrawPanel(x + 16.f, y + 15.f, cw, 24.f, chip);
-	m_SmallBold.Draw(tag, x + 25.f, TextTop(m_SmallBold, y + 15.f, 24.f), Color::Rgb(70, 44, 22));
-	m_SmallBold.Draw(m_Returning ? L"마을에서 쉬어 가기" : L"새 이웃에게 인사하기", x + 26.f + cw, TextTop(m_SmallBold, y + 15.f, 24.f), INK);
-
-	float ly = y + 52.f;
-	for (const Line& l : lines)
-	{
-		const float lx = x + 20.f + l.indent * 22.f;
-		const float box = l.indent ? 12.f : 16.f;
-		PanelStyle cb;
-		cb.radius = l.indent ? 6.f : 4.f;
-		cb.fillTop = cb.fillBottom = l.done ? Color::Rgb(240, 196, 108) : Color(1.f, 1.f, 1.f, 0.04f);
-		cb.border = l.done ? Color::Rgb(255, 232, 170) : Color(1.f, 1.f, 1.f, 0.55f);
-		cb.borderWidth = 1.5f;
-		cb.shadow.a = 0.f;
-		m_R->DrawPanel(lx, ly + (24.f - box) * 0.5f, box, box, cb);
-		Font& f = l.indent ? m_Small : m_Small;
-		f.Draw(l.text, lx + box + 10.f, TextTop(f, ly, 24.f), l.done ? Color(0.68f, 0.70f, 0.74f) : INK);
-		ly += 28.f;
-	}
-}
-
-void TutorialScene::DrawMinimap()
+void VillageScene::DrawMinimap()
 {
 	const float W = (float)m_R->Width();
 	const float mw = 250.f, mh = 125.f;
@@ -1075,14 +850,9 @@ void TutorialScene::DrawMinimap()
 	};
 	const float pulse = 4.f + std::sin(m_Time * 4.f) * 1.2f;
 	for (size_t i = 1; i < m_Chars.size(); ++i)
-	{
-		const Character& c = m_Chars[i];
-		const bool quest = (c.id == "elder" && (m_Stage == 0 || m_Stage == 2)) || (c.questTarget && m_Stage == 1 && !c.greeted);
-		if (quest)
-			dot(c.x, c.y, pulse, c.id == "elder" && m_Stage == 2 ? Color::Rgb(130, 210, 255) : GOLD);
-	}
-	if (m_Stage >= 3)
-		dot(MOUNTAIN_GATE.x, MOUNTAIN_GATE.y, pulse, GOLD);
+		if (m_Chars[i].resident)
+			dot(m_Chars[i].x, m_Chars[i].y, 3.f, Color::Rgb(250, 214, 132));
+	dot(MOUNTAIN_GATE.x, MOUNTAIN_GATE.y, pulse, GOLD);
 	dot(m_Chars[0].x, m_Chars[0].y, 4.5f, Color(1.f, 1.f, 1.f, 1.f));
 
 	const std::wstring label = L"햇살마을";
@@ -1090,7 +860,7 @@ void TutorialScene::DrawMinimap()
 	m_SmallBold.Draw(label, mx + mw * 0.5f - lw * 0.5f, my + mh + 6.f, Fade(GOLD, 0.95f));
 }
 
-void TutorialScene::DrawControls()
+void VillageScene::DrawControls()
 {
 	const float W = (float)m_R->Width(), H = (float)m_R->Height();
 	const float a = Clamp01(m_ExploreT / 0.6f) * 0.95f;
@@ -1113,7 +883,7 @@ void TutorialScene::DrawControls()
 	m_Small.Draw(talk, cx, TextTop(m_Small, y, 38.f), Fade(INK, a));
 }
 
-void TutorialScene::DrawDialogue()
+void VillageScene::DrawDialogue()
 {
 	const DialogueState& d = m_Dlg;
 	if (!d.node)
@@ -1258,90 +1028,5 @@ void TutorialScene::DrawDialogue()
 			if (sel)
 				m_TextBold.Draw(L"▶", x - 30.f, TextTop(m_TextBold, y, ch), Fade(GOLD, appear));
 		}
-	}
-}
-
-void TutorialScene::DrawSummary()
-{
-	const float W = (float)m_R->Width(), H = (float)m_R->Height();
-	const float e = EaseOut(m_SummaryT / 0.45f);
-	m_R->DrawRect(0.f, 0.f, W, H, Color(0.02f, 0.02f, 0.05f, 0.55f * e));
-
-	const float pw = 820.f, ph = 524.f;
-	const float px = std::floor((W - pw) * 0.5f), py = std::floor((H - ph) * 0.5f + (1.f - e) * 24.f);
-	PanelStyle box = DarkPanel();
-	box.radius = 22.f;
-	box.border = Color(0.95f, 0.82f, 0.54f, 0.9f);
-	box.borderWidth = 2.f;
-	box.shadowSize = 22.f;
-	box.shadow = Color(0.f, 0.f, 0.f, 0.55f);
-	m_R->DrawPanel(px, py, pw, ph, box, e);
-
-	const std::wstring title = L"튜토리얼 완료";
-	const std::wstring sub = L"햇살마을 이웃들은 당신의 첫인사를 이렇게 기억합니다";
-	m_Title.DrawShadowed(title, px + pw * 0.5f - m_Title.Measure(title) * 0.5f, py + 24.f, Fade(GOLD, e), Color(0.f, 0.f, 0.f, 0.5f * e), 3.f);
-	m_Small.Draw(sub, px + pw * 0.5f - m_Small.Measure(sub) * 0.5f, py + 94.f, Fade(Color(0.85f, 0.83f, 0.8f), e));
-
-	const char* ids[] = { "elder", "sohee", "deokbae", "sunja" };
-	float ry = py + 134.f;
-	for (int i = 0; i < 4; ++i)
-	{
-		const int idx = FindCharacter(ids[i]);
-		if (idx < 0)
-			continue;
-		const Character& c = m_Chars[idx];
-		const SpeakerInfo* sp = FindSpeaker(ids[i]);
-		const float rowA = e * EaseOut((m_SummaryT - 0.25f - i * 0.12f) / 0.3f);
-		PanelStyle row;
-		row.radius = 14.f;
-		row.fillTop = Color(1.f, 1.f, 1.f, 0.06f);
-		row.fillBottom = Color(1.f, 1.f, 1.f, 0.03f);
-		row.border = Color(1.f, 1.f, 1.f, 0.08f);
-		row.borderWidth = 1.f;
-		row.shadow.a = 0.f;
-		m_R->DrawPanel(px + 30.f, ry, pw - 60.f, 72.f, row, rowA);
-
-		const Sprite* ps = m_Portraits.Get(std::string(sp->portrait) + (c.tone == "cold" ? "_worried" : "_happy"));
-		if (ps)
-		{
-			const float s = 0.19f, crop = 0.6f;
-			PanelStyle frame;
-			frame.radius = 12.f;
-			frame.fillTop = Lighten(sp->plate, 0.2f);
-			frame.fillBottom = sp->plate;
-			frame.shadow.a = 0.f;
-			m_R->DrawPanel(px + 42.f, ry + 8.f, 72.f, 56.f, frame, rowA);
-			m_R->DrawSprite(*ps->tex, px + 44.f, ry + 8.f, ps->w * s, ps->h * crop * s,
-				ps->u0, ps->v0, ps->u1, ps->v0 + (ps->v1 - ps->v0) * crop, Color(1.f, 1.f, 1.f, rowA));
-		}
-		m_TextBold.Draw(sp->name, px + 134.f, ry + 8.f, Fade(INK, rowA));
-		const int hearts = std::max(0, std::min(5, (int)std::lround((c.affinity + 10) / 5.f)));
-		for (int h = 0; h < 5; ++h)
-			m_Atlas.Draw(m_R, h < hearts ? m_Heart : m_HeartEmpty, px + 144.f + h * 24.f, ry + 52.f, Color(1.f, 1.f, 1.f, rowA));
-		const std::wstring memory = c.memories.empty() ? std::wstring(L"아직 특별한 기억이 없다") : L"「" + c.memories.back() + L"」";
-		m_Small.Draw(memory, px + 320.f, ry + 42.f, Fade(Color(1.f, 0.9f, 0.74f), rowA));
-		if (!c.tone.empty())
-		{
-			const std::wstring tone = ToneLabel(c.tone);
-			const float tw = m_SmallBold.Measure(tone) + 18.f;
-			PanelStyle chip;
-			chip.radius = 11.f;
-			chip.fillTop = chip.fillBottom = ToneColor(c.tone);
-			chip.shadow.a = 0.f;
-			m_R->DrawPanel(px + 320.f, ry + 10.f, tw, 22.f, chip, rowA);
-			m_SmallBold.Draw(tone, px + 329.f, TextTop(m_SmallBold, ry + 10.f, 22.f), Color(1.f, 1.f, 1.f, rowA));
-		}
-		ry += 80.f;
-	}
-
-	if (m_SummaryT > 0.8f)
-	{
-		const float a = Clamp01((m_SummaryT - 0.8f) / 0.4f);
-		const std::wstring label = L"계속 마을 둘러보기";
-		const float kw = m_SmallBold.Measure(L"SPACE") + 18.f;
-		const float total = kw + 10.f + m_Small.Measure(label);
-		const float bx = px + pw * 0.5f - total * 0.5f;
-		Keycap(m_Ctx, L"SPACE", bx, py + ph - 48.f, a);
-		m_Small.Draw(label, bx + kw + 10.f, TextTop(m_Small, py + ph - 48.f, 26.f), Fade(INK, a));
 	}
 }

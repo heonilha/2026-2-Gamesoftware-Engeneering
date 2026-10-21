@@ -46,7 +46,7 @@
 - `build.py`의 `DEPENDS`로 캐릭터 코드가 바뀌면 초상화 캐시도 함께 갱신됨
 
 ### 5. 구조
-- `Game`(씬 매니저, 페이드 전환) + `Scene`: `TitleScene` / `TutorialScene` / `FieldScene`
+- `Game`(씬 매니저, 페이드 전환) + `Scene`: `TitleScene` / `VillageScene` / `FieldScene`
 - 공용: `GameContext`, `Ui`(패널·버튼·바·토스트), `WorldView`(카메라, 지면, 깊이 정렬, 가림 반투명), `TextUtil`
 - 튜토리얼 완료 후 이장 대사로 뒷산 안내 → 북동 숲길 끝 관문에서 SPACE → 레벨 1
 

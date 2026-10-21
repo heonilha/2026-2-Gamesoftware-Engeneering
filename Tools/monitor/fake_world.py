@@ -31,7 +31,7 @@ class Village:
                 "id": "npc%d" % i, "name": rng.choice(NAMES), "role": ROLES[min(i, len(ROLES) - 1)],
                 "state": "idle", "x": rng.uniform(10, 90), "y": rng.uniform(10, 90), "facing": "down",
                 "player_dist": 0.0, "affinity": rng.randint(-3, 8), "tone": rng.choice(["", "friendly", "polite", "cold"]),
-                "greeted": rng.random() < 0.5, "quest_target": i in (1, 2, 3), "memories": [],
+                "greeted": rng.random() < 0.5, "memories": [],
             })
 
     def step(self, dt, events):
@@ -58,10 +58,9 @@ class Village:
                 "npcs": len(self.npcs), "residents": len(res), "walkers": len(self.npcs) - len(res),
                 "talking": st.count("talking"), "walking": st.count("walking"),
                 "idle": len(st) - st.count("talking") - st.count("walking"),
-                "greeted": sum(n["greeted"] for n in self.npcs if n["quest_target"]),
-                "greet_targets": sum(n["quest_target"] for n in self.npcs),
+                "greeted": sum(n["greeted"] for n in res),
                 "avg_affinity": sum(n["affinity"] for n in res) / max(1, len(res)),
-                "quest_stage": 1, "quest": "이웃에게 인사하기", "mode": "explore", "mobs": 0,
+                "mode": "explore", "mobs": 0,
             },
             "player": {"x": 50.0, "y": 50.0},
             "npcs": self.npcs,

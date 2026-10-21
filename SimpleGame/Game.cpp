@@ -10,7 +10,7 @@
 #include "SaveData.h"
 #include "TextUtil.h"
 #include "TitleScene.h"
-#include "TutorialScene.h"
+#include "VillageScene.h"
 #include "Ui.h"
 
 Game::Game(Renderer* renderer)
@@ -37,15 +37,12 @@ bool Game::InField() const
 
 bool Game::InPlay() const
 {
-	if (InField())
-		return true;
-	return dynamic_cast<TutorialScene*>(m_Scene.get()) != nullptr && m_Ctx.player.tutorialDone;
+	return InField() || dynamic_cast<VillageScene*>(m_Scene.get()) != nullptr;
 }
 
-// One continuous run: "new game" plays the village tutorial, whose mountain gate leads into
-// the hunting field with the same character. The save is written from the field onward (and in
-// the village once the tutorial is done); "continue" loads it into the village, replaying the
-// tutorial first if the save predates finishing it.
+// One continuous run: "new game" starts at the village bus stop, and the village's mountain gate
+// leads into the hunting field with the same character. The save is written in both, and
+// "continue" loads it back into the village at the mountain gate.
 void Game::SaveProgress()
 {
 	if (!m_SaveEnabled || !m_Ready || !InPlay())
@@ -117,7 +114,7 @@ void Game::StartFirstScene()
 {
 	SceneId first = SceneId::Title;
 	if (m_DebugScene >= 0 && m_DebugScene < 10)
-		first = SceneId::Tutorial;
+		first = SceneId::Village;
 	else if (m_DebugScene >= 11)
 		first = SceneId::Field;
 	m_Scene = CreateScene(first);
@@ -127,7 +124,7 @@ void Game::StartFirstScene()
 	if (m_DebugScene >= 0)
 	{
 		m_FadeIn = 0.f;
-		if (first == SceneId::Tutorial)
+		if (first == SceneId::Village)
 			m_Scene->SetupDebug(m_DebugScene);
 		else if (first == SceneId::Field)
 			m_Scene->SetupDebug(m_DebugScene - 10);
@@ -138,15 +135,15 @@ std::unique_ptr<Scene> Game::CreateScene(SceneId id)
 {
 	switch (id)
 	{
-	case SceneId::Tutorial:
-		m_Ctx.player.Reset();   // new game
-		return std::make_unique<TutorialScene>(m_Ctx, false);
+	case SceneId::NewGame:
+		m_Ctx.player.Reset();
+		return std::make_unique<VillageScene>(m_Ctx, false);
 	case SceneId::Continue:
 		if (!SaveData::Load(m_Ctx.player))
 			m_Ctx.player.Reset();
-		return std::make_unique<TutorialScene>(m_Ctx, m_Ctx.player.tutorialDone);
+		return std::make_unique<VillageScene>(m_Ctx, true);
 	case SceneId::Village:
-		return std::make_unique<TutorialScene>(m_Ctx, m_Ctx.player.tutorialDone);
+		return std::make_unique<VillageScene>(m_Ctx, true);
 	case SceneId::Field:
 		return std::make_unique<FieldScene>(m_Ctx, NextSeed());
 	default:

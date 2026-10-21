@@ -33,7 +33,7 @@ TitleScene::TitleScene(GameContext& ctx, uint32_t seed)
 			label += L" · Lv." + std::to_wstring(saved.level);
 		m_Menu.push_back({ label, L"저장된 캐릭터로 햇살마을에서 이어합니다.", SceneId::Continue });
 	}
-	m_Menu.push_back({ L"새로하기", hasSave ? L"처음부터 새로 시작합니다. 기존 저장은 덮어씁니다." : L"햇살마을에 이사 와서 이웃들과 인사하고, 뒷산 사냥터로 향합니다.", SceneId::Tutorial });
+	m_Menu.push_back({ L"새로하기", hasSave ? L"처음부터 새로 시작합니다. 기존 저장은 덮어씁니다." : L"햇살마을에 이사 와서 새 삶을 시작합니다.", SceneId::NewGame });
 	m_Menu.push_back({ L"게임 종료", L"다음에 또 만나요!", SceneId::Quit });
 
 	const FieldDef& f = ctx.rpg.Field();

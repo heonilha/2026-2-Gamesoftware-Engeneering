@@ -176,7 +176,7 @@
     <ClInclude Include="targetver.h" />
     <ClInclude Include="TextUtil.h" />
     <ClInclude Include="TitleScene.h" />
-    <ClInclude Include="TutorialScene.h" />
+    <ClInclude Include="VillageScene.h" />
     <ClInclude Include="Ui.h" />
     <ClInclude Include="World.h" />
     <ClInclude Include="WorldView.h" />
@@ -197,7 +197,7 @@
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="TextUtil.cpp" />
     <ClCompile Include="TitleScene.cpp" />
-    <ClCompile Include="TutorialScene.cpp" />
+    <ClCompile Include="VillageScene.cpp" />
     <ClCompile Include="Ui.cpp" />
     <ClCompile Include="World.cpp" />
     <ClCompile Include="WorldGen.cpp" />
