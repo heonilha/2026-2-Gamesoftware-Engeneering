@@ -130,7 +130,7 @@ void FieldScene::ApplyStats()
 	m_P.hp += (float)(m_P.Stats().maxHp - oldMax);
 	m_StatsApplied = true;
 	m_Toasts.Push(L"능력치를 적용했습니다  (포인트 " + std::to_wstring(spent) + L" 사용)", C_GOOD);
-	Burst(m_Player.x, m_Player.y, 40.f, 20, C_GOOD, 3.f, 3.f);
+	Burst(Me().x, Me().y, 40.f, 20, C_GOOD, 3.f, 3.f);
 }
 
 void FieldScene::UpdateOverlay(float dt)
@@ -296,7 +296,7 @@ void FieldScene::DrawWorldUi()
 		if (sx < -100.f || sy < -100.f || sx > m_R->Width() + 100.f || sy > m_R->Height() + 200.f)
 			continue;
 		const float top = sy - def.hpBarHeight * def.scale - m.z;
-		const float nearPlayer = std::hypot(m.x - m_Player.x, m.y - m_Player.y);
+		const float nearPlayer = std::hypot(m.x - Me().x, m.y - Me().y);
 		const bool show = m.hpShow > 0.f || m.hp < def.hp || (def.elite && nearPlayer < 12.f);
 		if (show && m.spawnFx <= 0.f)
 		{
@@ -320,6 +320,7 @@ void FieldScene::DrawWorldUi()
 				Fade(Color::Rgb(255, 214, 80), a), Fade(Color::Rgb(120, 30, 20), a), 2.5f);
 		}
 	}
+	DrawActorTags();
 
 	for (const FloatText& t : m_Texts)
 	{
@@ -338,7 +339,7 @@ void FieldScene::DrawWorldUi()
 	}
 
 	float psx, psy;
-	ToScreen(m_Player.x, m_Player.y, psx, psy);
+	ToScreen(Me().x, Me().y, psx, psy);
 	if (m_ExpPopupValue > 0)
 	{
 		const std::wstring s = L"+" + std::to_wstring(m_ExpPopupValue) + L" EXP";
@@ -360,7 +361,7 @@ void FieldScene::DrawWorldUi()
 		Keycap(m_Ctx, L"SPACE", x + 6.f, y + 4.f, 1.f);
 		m_Ctx.small.Draw(label, x + kw + 16.f, TextTop(m_Ctx.small, y, 34.f), INK);
 	};
-	if (m_Overlay == Overlay::None && m_Player.deadT < 0.f)
+	if (m_Overlay == Overlay::None && Me().deadT < 0.f)
 	{
 		const int c = NearestChest();
 		if (c >= 0)
@@ -395,7 +396,7 @@ void FieldScene::DrawHud()
 
 	const DerivedStats st = m_P.Stats();
 	const float hpFrac = m_P.hp / std::max(1, st.maxHp);
-	const float danger = std::max(m_HurtVignette, hpFrac < 0.3f && m_Player.deadT < 0.f ? (0.45f + 0.25f * std::sin(m_Ctx.time * 6.f)) : 0.f);
+	const float danger = std::max(m_HurtVignette, hpFrac < 0.3f && Me().deadT < 0.f ? (0.45f + 0.25f * std::sin(m_Ctx.time * 6.f)) : 0.f);
 	if (danger > 0.f)
 	{
 		PanelStyle red = vig;
@@ -412,6 +413,8 @@ void FieldScene::DrawHud()
 
 	DrawPlayerPanel();
 	float y = 128.f;
+	DrawPkStatus(y);
+	y += 42.f;
 	if (m_P.points > 0)
 	{
 		const float pulse = 0.6f + 0.4f * std::sin(m_Ctx.time * 5.f);
@@ -439,7 +442,7 @@ void FieldScene::DrawHud()
 
 	if (m_Overlay == Overlay::None)
 	{
-		const std::wstring hint = L"WASD 이동   J·클릭 공격   Q 물약   SPACE 상호작용   C 캐릭터   ESC 메뉴";
+		const std::wstring hint = L"WASD 이동   J·클릭 공격   Q 물약   P PK 모드   SPACE 상호작용   C 캐릭터   ESC 메뉴";
 		const float hw = m_Ctx.tiny.Measure(hint) + 28.f;
 		PanelStyle pill = DarkPanel();
 		pill.radius = 13.f;
@@ -488,12 +491,12 @@ void FieldScene::DrawPlayerPanel()
 	r->DrawPanel(std::floor(x + 48.f - bw * 0.5f), y + 72.f, bw, 24.f, badge);
 	m_Ctx.smallBold.Draw(lv, std::floor(x + 48.f - bw * 0.5f) + 9.f, TextTop(m_Ctx.smallBold, y + 72.f, 24.f), Color::Rgb(70, 40, 16));
 
-	m_Ctx.textBold.Draw(L"햇살마을 새내기", x + 100.f, y + 8.f, INK);
+	m_Ctx.textBold.Draw(Me().name, x + 100.f, y + 8.f, Flagged(Me()) ? NameColor(Me()) : INK);
 	const std::wstring atk = L"공격력 " + std::to_wstring(st.attack);
 	m_Ctx.small.Draw(atk, x + w - 16.f - m_Ctx.small.Measure(atk), y + 12.f, Color(0.8f, 0.8f, 0.82f));
 
 	const float bx = x + 100.f, bwid = w - 116.f;
-	Bar(r, bx, y + 44.f, bwid, 22.f, m_P.hp / std::max(1, st.maxHp), C_HP_TOP, C_HP_BOTTOM, 1.f, m_Player.hpTrail);
+	Bar(r, bx, y + 44.f, bwid, 22.f, m_P.hp / std::max(1, st.maxHp), C_HP_TOP, C_HP_BOTTOM, 1.f, Me().hpTrail);
 	const std::wstring hp = std::to_wstring((int)std::ceil(m_P.hp)) + L" / " + std::to_wstring(st.maxHp);
 	TextOutlined(m_Ctx.tiny, hp, std::floor(bx + bwid * 0.5f - m_Ctx.tiny.Measure(hp) * 0.5f), TextTop(m_Ctx.tiny, y + 44.f, 22.f),
 		INK, Color(0.2f, 0.05f, 0.08f, 0.9f), 1.5f);
@@ -592,10 +595,13 @@ void FieldScene::DrawMinimap()
 			continue;
 		if (m.def->elite)
 			dot(m.x, m.y, 4.f + std::sin(m_Ctx.time * 4.f), Color::Rgb(240, 110, 220));
-		else if (std::hypot(m.x - m_Player.x, m.y - m_Player.y) < 20.f)
+		else if (std::hypot(m.x - Me().x, m.y - Me().y) < 20.f)
 			dot(m.x, m.y, 1.8f, Color::Rgb(240, 90, 80));
 	}
-	dot(m_Player.x, m_Player.y, 4.f, Color(1.f, 1.f, 1.f, 1.f));
+	for (const Actor& a : m_Actors)
+		if (!a.local && Alive(a))
+			dot(a.x, a.y, 3.f, Flagged(a) ? NameColor(a) : Color::Rgb(150, 230, 170));
+	dot(Me().x, Me().y, 4.f, Color(1.f, 1.f, 1.f, 1.f));
 	const std::wstring label = L"뒷산 사냥터";
 	m_Ctx.smallBold.Draw(label, mx + mw * 0.5f - m_Ctx.smallBold.Measure(label) * 0.5f, my + mh + 6.f, Fade(GOLD, 0.95f));
 }
@@ -609,8 +615,8 @@ void FieldScene::DrawQuickBar()
 
 	struct Slot { const Sprite* icon; const wchar_t* key; std::wstring count; float cooldown; bool active; int badge; };
 	const Slot slots[3] = {
-		{ m_Ctx.atlas.Find("icon_sword"), L"J", L"", m_Player.attackT >= 0.f ? 1.f - m_Player.attackT / m_Player.attackDur : 0.f, m_Player.attackT >= 0.f, 0 },
-		{ m_Ctx.atlas.Find("item_potion"), L"Q", std::to_wstring(m_P.Count("potion")), m_Player.potionCd, false, 0 },
+		{ m_Ctx.atlas.Find("icon_sword"), L"J", L"", Me().attackT >= 0.f ? 1.f - Me().attackT / Me().attackDur : 0.f, Me().attackT >= 0.f, 0 },
+		{ m_Ctx.atlas.Find("item_potion"), L"Q", std::to_wstring(m_P.Count("potion")), Me().potionCd, false, 0 },
 		{ m_Ctx.atlas.Find("heart"), L"C", L"", 0.f, false, m_P.points },
 	};
 	for (int i = 0; i < 3; ++i)
@@ -704,16 +710,93 @@ void FieldScene::DrawBanner()
 
 void FieldScene::DrawDeath()
 {
-	if (m_Player.deadT < 0.f)
+	if (Me().deadT < 0.f)
 		return;
 	Renderer* r = m_R;
 	const float W = (float)r->Width(), H = (float)r->Height();
-	const float a = Clamp01(m_Player.deadT / 0.8f) * Clamp01((2.8f - m_Player.deadT) / 0.4f);
+	const float a = Clamp01(Me().deadT / 0.8f) * Clamp01((2.8f - Me().deadT) / 0.4f);
 	r->DrawRect(0.f, 0.f, W, H, Color(0.15f, 0.02f, 0.04f, 0.55f * a));
 	const std::wstring t = L"쓰러졌습니다…";
 	TextOutlined(m_Ctx.title, t, std::floor(W * 0.5f - m_Ctx.title.Measure(t) * 0.5f), H * 0.4f, Fade(INK, a), Fade(Color(0.2f, 0, 0), a), 2.f);
+	const Actor& me = Me();
+	if (me.killer >= 0 && me.killer < (int)m_Actors.size())
+	{
+		std::wstring k = m_Actors[me.killer].name + L"에게 당했습니다";
+		if (me.lostGold > 0)
+			k += L"  ·  " + std::to_wstring(me.lostGold) + L" G 분실";
+		m_Ctx.smallBold.Draw(k, W * 0.5f - m_Ctx.smallBold.Measure(k) * 0.5f, H * 0.4f + 70.f, Fade(NameColor(m_Actors[me.killer]), a));
+	}
 	const std::wstring s = L"잠시 후 캠프에서 깨어납니다";
-	m_Ctx.small.Draw(s, W * 0.5f - m_Ctx.small.Measure(s) * 0.5f, H * 0.4f + 70.f, Fade(Color(1.f, 0.85f, 0.85f), a));
+	m_Ctx.small.Draw(s, W * 0.5f - m_Ctx.small.Measure(s) * 0.5f, H * 0.4f + (me.killer >= 0 ? 104.f : 70.f), Fade(Color(1.f, 0.85f, 0.85f), a));
+}
+
+// ---------------------------------------------------------------------------
+// PK: name tags over other players and the status pill under the player panel
+// ---------------------------------------------------------------------------
+void FieldScene::DrawActorTags()
+{
+	Font& tiny = m_Ctx.tiny;
+	const Actor& me = Me();
+	for (const Actor& a : m_Actors)
+	{
+		if (!Alive(a) || (a.local && !Flagged(a)))
+			continue;
+		float sx, sy;
+		ToScreen(a.x, a.y, sx, sy);
+		if (sx < -100.f || sy < -100.f || sx > m_R->Width() + 100.f || sy > m_R->Height() + 200.f)
+			continue;
+		const Color c = NameColor(a);
+		const std::wstring label = a.local ? a.name : L"Lv." + std::to_wstring(a.prog.level) + L" " + a.name;
+		const float tw = tiny.Measure(label);
+		const float top = sy - 104.f;
+		TextOutlined(tiny, label, std::floor(sx - tw * 0.5f), std::floor(top - 22.f), c, Color(0.08f, 0.06f, 0.1f, 0.9f), 1.5f);
+		if (a.local)
+			continue;
+
+		// health bar while hurt or while fighting us
+		const int self = Index(a);
+		const bool fighting = (a.foe == 0 && a.foeT > 0.f) || (me.foe == self && me.foeT > 0.f);
+		const float maxHp = (float)std::max(1, a.prog.Stats().maxHp);
+		if (fighting || a.prog.hp < maxHp)
+		{
+			const float w = 54.f;
+			Bar(m_R, std::floor(sx - w * 0.5f), std::floor(top), w, 7.f, a.prog.hp / maxHp,
+				Red(a) ? C_HP_TOP : Color::Rgb(120, 210, 120), Red(a) ? C_HP_BOTTOM : Color::Rgb(56, 150, 70), 1.f, a.hpTrail);
+		}
+		// sword mark when this player can be attacked right now
+		const Sprite* sword = m_Ctx.atlas.Find("icon_sword");
+		if (sword && CanAttack(me, a))
+		{
+			const float sc = 18.f / std::max(sword->w, sword->h);
+			m_Ctx.atlas.Draw(m_R, sword, std::floor(sx - tw * 0.5f - 12.f), std::floor(top - 11.f) + (sword->ay - sword->h * 0.5f) * sc,
+				Color(1.f, 0.55f, 0.5f, 1.f), false, sc);
+		}
+	}
+}
+
+void FieldScene::DrawPkStatus(float y)
+{
+	Renderer* r = m_R;
+	const Actor& me = Me();
+	const bool safe = me.inSafe;
+	const std::wstring mode = me.pkMode ? L"PK ON" : L"PK OFF";
+	const std::wstring zone = safe ? L"안전 지대" : L"PK 가능 지역";
+	const std::wstring karma = L"성향 " + std::to_wstring(m_P.karma);
+	Font& f = m_Ctx.smallBold;
+	const float w = 28.f + f.Measure(mode) + 18.f + m_Ctx.small.Measure(zone) + 18.f + m_Ctx.small.Measure(karma) + 44.f;
+
+	PanelStyle pill = DarkPanel();
+	pill.radius = 17.f;
+	if (me.pkMode)
+		pill.border = Color(1.f, 0.4f, 0.35f, 0.6f + 0.3f * std::sin(m_Ctx.time * 4.f));
+	r->DrawPanel(20.f, y, w, 34.f, pill);
+	float x = 36.f;
+	f.Draw(mode, x, TextTop(f, y, 34.f), me.pkMode ? Color::Rgb(255, 120, 110) : Color(0.75f, 0.75f, 0.8f));
+	x += f.Measure(mode) + 18.f;
+	m_Ctx.small.Draw(zone, x, TextTop(m_Ctx.small, y, 34.f), safe ? Color::Rgb(130, 200, 255) : Color::Rgb(255, 180, 120));
+	x += m_Ctx.small.Measure(zone) + 18.f;
+	m_Ctx.small.Draw(karma, x, TextTop(m_Ctx.small, y, 34.f), m_P.karma < 0 ? NameColor(me) : Color(0.85f, 0.85f, 0.9f));
+	Keycap(m_Ctx, L"P", 20.f + w - 40.f, y + 4.f, 1.f);
 }
 
 // ---------------------------------------------------------------------------

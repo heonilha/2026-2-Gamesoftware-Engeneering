@@ -125,6 +125,9 @@
     <ClCompile Include="FieldHud.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="FieldPk.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="FieldScene.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

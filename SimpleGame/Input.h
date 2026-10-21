@@ -6,7 +6,7 @@
 class Input
 {
 public:
-	enum Key { Up, Down, Left, Right, Confirm, Screenshot, Attack, Potion, Stats, Cancel, MouseLeft, Count };
+	enum Key { Up, Down, Left, Right, Confirm, Screenshot, Attack, Potion, Stats, Cancel, MouseLeft, PkMode, Count };
 
 	static void SetWindow(void* hwnd);
 

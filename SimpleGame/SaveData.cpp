@@ -40,6 +40,7 @@ bool SaveData::Save(const PlayerProgress& p)
 			out << " " << p.attr[i];
 		out << "\n";
 		out << "hp " << p.hp << "\n";
+		out << "karma " << p.karma << "\n";
 		for (const InventorySlot& s : p.inventory)
 			out << "item " << s.item << " " << s.count << "\n";
 		if (!out.good())
@@ -74,6 +75,7 @@ bool SaveData::Load(PlayerProgress& p)
 		else if (key == "points") ss >> loaded.points;
 		else if (key == "gold") ss >> loaded.gold;
 		else if (key == "hp") ss >> loaded.hp;
+		else if (key == "karma") ss >> loaded.karma;
 		else if (key == "attr")
 		{
 			for (int i = 0; i < ATTR_COUNT; ++i)
@@ -96,6 +98,7 @@ bool SaveData::Load(PlayerProgress& p)
 	loaded.exp = std::max(0, loaded.exp);
 	loaded.points = std::max(0, loaded.points);
 	loaded.gold = std::max(0, loaded.gold);
+	loaded.karma = std::max(-1000, std::min(500, loaded.karma));
 	const int maxHp = loaded.Stats().maxHp;
 	if (loaded.hp <= 0.f || loaded.hp > maxHp)
 		loaded.hp = (float)maxHp;   // saved mid-death or with stale stats: come back healthy

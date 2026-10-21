@@ -12,16 +12,15 @@ namespace
 	const float HW = WorldView::HW;
 	const float HH = WorldView::HH;
 	const float PI = 3.14159265f;
-	const float TILE_PX = 45.25f;           // one world unit on the unsquashed ground plane (px)
 
-	const float SCREEN_SPEED = 150.f;
 	const float VERTICAL_FACTOR = 0.62f;
-	const float PLAYER_RADIUS = 0.3f;
 	const float BASE_ATTACK_TIME = 0.42f;
 	const float HIT_FRACTION = 0.32f;
-	const float ATTACK_RANGE = 1.65f;
-	const float ATTACK_COS = 0.2f;           // ~78 degrees to each side
 	const float IFRAMES = 0.8f;
+	const float PVP_IFRAMES = 0.35f;         // shorter so duels keep a rhythm
+	const float PVP_DAMAGE = 0.6f;           // player-vs-player hits are scaled down
+	const float PLAYER_RESPAWN = 2.8f;
+	const float BOT_RESPAWN = 8.f;
 	const float MAGNET_RADIUS = 2.4f;
 	const float EXP_MAGNET_RADIUS = 4.2f;
 	const float INTERACT_RANGE = 1.6f;
@@ -40,6 +39,15 @@ namespace
 
 	const char* const FIELD_ZONE = "field.backhill";
 }
+
+// out-of-class definitions for the shared constants (needed when ODR-used before C++17)
+constexpr float FieldScene::TILE_PX;
+constexpr float FieldScene::SCREEN_SPEED;
+constexpr float FieldScene::PLAYER_RADIUS;
+constexpr float FieldScene::ATTACK_RANGE;
+constexpr float FieldScene::ATTACK_COS;
+constexpr float FieldScene::SAFE_RADIUS;
+constexpr int FieldScene::PK_MIN_LEVEL;
 
 // ---------------------------------------------------------------------------
 // setup
@@ -103,10 +111,15 @@ void FieldScene::Generate(uint32_t seed)
 	const FieldDef& f = m_Ctx.rpg.Field();
 	m_World.BuildField(m_R, m_Ctx.atlas, seed, f.size, f.population, f.chests, m_Layout);
 
-	m_Player = Player();
-	m_Player.x = m_Layout.spawn.x + 0.5f;
-	m_Player.y = m_Layout.spawn.y + 1.0f;
+	m_Actors.clear();
+	Actor me;
+	me.local = true;
+	me.name = L"햇살마을 새내기";
+	me.x = m_Layout.spawn.x + 0.5f;
+	me.y = m_Layout.spawn.y + 1.0f;
+	m_Actors.push_back(me);
 	m_P.hp = std::max(m_P.hp, 1.f);
+	SpawnBots();
 
 	m_Monsters.clear();
 	for (const MonsterSpawn& s : m_Layout.monsters)
@@ -132,7 +145,7 @@ void FieldScene::Generate(uint32_t seed)
 	m_Sparks.clear();
 	m_ChestsOpened = 0;
 	m_AreaTitleT = 0.f;
-	WorldView::Follow(m_Cam, m_Player.x, m_Player.y, 0.f, true);
+	WorldView::Follow(m_Cam, Me().x, Me().y, 0.f, true);
 }
 
 void FieldScene::SpawnMonster(Monster& m, bool fadeIn)
@@ -175,7 +188,7 @@ void FieldScene::Update(float dt)
 		m_MenuRow = 0;
 		return;
 	}
-	if (in.Pressed(Input::Stats) && m_Player.deadT < 0.f)
+	if (in.Pressed(Input::Stats) && Alive(Me()))
 	{
 		m_Overlay = Overlay::Stats;
 		m_OverlayT = 0.f;
@@ -193,7 +206,7 @@ void FieldScene::Update(float dt)
 	m_PlayTime += dt;
 	UpdateWorld(wdt);
 
-	WorldView::Follow(m_Cam, m_Player.x, m_Player.y, dt, false);
+	WorldView::Follow(m_Cam, Me().x, Me().y, dt, false);
 	m_Cam.shakeX = (Rand01() - 0.5f) * 2.f * m_Shake;
 	m_Cam.shakeY = (Rand01() - 0.5f) * 2.f * m_Shake;
 	m_Shake = std::max(0.f, m_Shake - dt * 36.f);
@@ -206,7 +219,8 @@ void FieldScene::Update(float dt)
 
 void FieldScene::UpdateWorld(float dt)
 {
-	UpdatePlayer(dt);
+	for (Actor& a : m_Actors)
+		UpdateActor(a, dt);
 	for (Monster& m : m_Monsters)
 		UpdateMonster(m, dt);
 
@@ -245,39 +259,105 @@ void FieldScene::UpdateWorld(float dt)
 	UpdateEffects(dt);
 }
 
-void FieldScene::UpdatePlayer(float dt)
+// timers, regeneration, death and respawn shared by the local player and bots
+void FieldScene::UpdateActor(Actor& a, float dt)
 {
-	Player& p = m_Player;
-	Input& in = m_Ctx.input;
-	const DerivedStats st = m_P.Stats();
+	PlayerProgress& pr = Prog(a);
+	const DerivedStats st = pr.Stats();
 
-	p.invuln = std::max(0.f, p.invuln - dt);
-	p.flash = std::max(0.f, p.flash - dt * 5.f);
-	p.potionCd = std::max(0.f, p.potionCd - dt);
-	p.calmT += dt;
-	const float frac = m_P.hp / std::max(1, st.maxHp);
-	p.hpTrail = p.hpTrail > frac ? std::max(frac, p.hpTrail - dt * 0.6f) : frac;
+	a.invuln = std::max(0.f, a.invuln - dt);
+	a.flash = std::max(0.f, a.flash - dt * 5.f);
+	a.potionCd = std::max(0.f, a.potionCd - dt);
+	a.hostileT = std::max(0.f, a.hostileT - dt);
+	a.foeT = std::max(0.f, a.foeT - dt);
+	a.calmT += dt;
+	const float frac = pr.hp / std::max(1, st.maxHp);
+	a.hpTrail = a.hpTrail > frac ? std::max(frac, a.hpTrail - dt * 0.6f) : frac;
 
-	if (p.deadT >= 0.f)
+	if (!Alive(a))
 	{
-		p.deadT += dt;
-		p.moving = false;
-		if (p.deadT > 2.8f)
+		a.deadT += dt;
+		a.moving = false;
+		if (a.deadT > (a.local ? PLAYER_RESPAWN : BOT_RESPAWN))
 		{
-			p.deadT = -1.f;
-			p.x = m_Layout.spawn.x + 0.5f;
-			p.y = m_Layout.spawn.y + 1.0f;
-			m_P.hp = (float)st.maxHp;
-			p.invuln = 2.f;
-			p.hpTrail = 1.f;
-			WorldView::Follow(m_Cam, p.x, p.y, 0.f, true);
-			m_Toasts.Push(L"캠프에서 정신을 차렸습니다. 무리하지 마세요!", Color::Rgb(130, 190, 255));
+			a.deadT = -1.f;
+			a.x = m_Layout.spawn.x + 0.5f + (a.local ? 0.f : (Rand01() - 0.5f) * 2.f);
+			a.y = m_Layout.spawn.y + 1.0f + (a.local ? 0.f : Rand01() * 1.5f);
+			pr.hp = (float)st.maxHp;
+			a.invuln = 2.f;
+			a.hpTrail = 1.f;
+			a.foe = -1;
+			a.killer = -1;
+			a.mind = BotMind::Wander;
+			a.monTarget = -1;
+			if (a.local)
+			{
+				WorldView::Follow(m_Cam, a.x, a.y, 0.f, true);
+				m_Toasts.Push(L"캠프에서 정신을 차렸습니다. 무리하지 마세요!", Color::Rgb(130, 190, 255));
+			}
+			else
+				a.potions = std::max(a.potions, 2);
 		}
 		return;
 	}
 
-	if (p.calmT > 5.f && m_P.hp < st.maxHp)
-		m_P.hp = std::min((float)st.maxHp, m_P.hp + st.maxHp * 0.025f * dt);
+	if (a.calmT > 5.f && pr.hp < st.maxHp)
+		pr.hp = std::min((float)st.maxHp, pr.hp + st.maxHp * 0.025f * dt);
+
+	const bool safe = InSafeZone(a.x, a.y);
+	if (a.local && safe != a.inSafe)
+	{
+		if (safe)
+			m_Toasts.Push(L"캠프 안전 지대 · 플레이어끼리 공격할 수 없습니다", Color::Rgb(130, 200, 255));
+		else
+			m_Toasts.Push(L"PK 가능 지역에 들어섰습니다", Color::Rgb(255, 120, 110), m_Ctx.atlas.Find("icon_sword"));
+	}
+	a.inSafe = safe;
+
+	if (a.local)
+		UpdateLocal(a, dt);
+	else
+		UpdateBot(a, dt);
+}
+
+void FieldScene::MoveActor(Actor& a, float dwx, float dwy, bool* blocked)
+{
+	auto hit = [&](float x, float y) { return m_World.Blocked(x, y, PLAYER_RADIUS); };
+	bool moved = true;
+	if (!hit(a.x + dwx, a.y + dwy))
+	{
+		a.x += dwx;
+		a.y += dwy;
+	}
+	else if (!hit(a.x + dwx, a.y))
+		a.x += dwx;
+	else if (!hit(a.x, a.y + dwy))
+		a.y += dwy;
+	else
+		moved = false;
+	if (blocked)
+		*blocked = !moved;
+}
+
+bool FieldScene::AdvanceAttack(Actor& a, float dt)
+{
+	if (a.attackT < 0.f)
+		return false;
+	a.attackT += dt;
+	if (!a.attackHit && a.attackT >= a.attackDur * HIT_FRACTION)
+		ResolveAttack(a);
+	if (a.attackT < a.attackDur)
+		return false;
+	a.attackT = -1.f;
+	return true;
+}
+
+void FieldScene::UpdateLocal(Actor& p, float dt)
+{
+	Input& in = m_Ctx.input;
+	const DerivedStats st = m_P.Stats();
+	if (in.Pressed(Input::PkMode))
+		TogglePkMode();
 
 	float sx = 0.f, sy = 0.f;
 	if (in.Held(Input::Left)) sx -= 1.f;
@@ -296,16 +376,7 @@ void FieldScene::UpdatePlayer(float dt)
 		const float vy = p.aimY * speed * VERTICAL_FACTOR;
 		float dwx, dwy;
 		WorldView::ScreenDeltaToWorld(vx * dt, vy * dt, dwx, dwy);
-		auto blocked = [&](float x, float y) { return m_World.Blocked(x, y, PLAYER_RADIUS); };
-		if (!blocked(p.x + dwx, p.y + dwy))
-		{
-			p.x += dwx;
-			p.y += dwy;
-		}
-		else if (!blocked(p.x + dwx, p.y))
-			p.x += dwx;
-		else if (!blocked(p.x, p.y + dwy))
-			p.y += dwy;
+		MoveActor(p, dwx, dwy, nullptr);
 		if (!attacking)
 			p.facing = sx != 0.f ? (sx < 0.f ? Facing::Left : Facing::Right) : (sy < 0.f ? Facing::Up : Facing::Down);
 		p.animT += dt;
@@ -334,25 +405,18 @@ void FieldScene::UpdatePlayer(float dt)
 	{
 		float dx, dy;
 		aimDelta(dx, dy);
-		StartAttack(dx, dy);
+		StartAttack(p, dx, dy);
 	}
 	else if (p.attackT >= 0.f)
 	{
 		if (in.Pressed(Input::Attack) || (in.Pressed(Input::MouseLeft) && in.MouseInside()))
 			p.queued = true;
-		p.attackT += dt;
-		if (!p.attackHit && p.attackT >= p.attackDur * HIT_FRACTION)
-			ResolveAttack();
-		if (p.attackT >= p.attackDur)
+		if (AdvanceAttack(p, dt) && p.queued)
 		{
-			p.attackT = -1.f;
-			if (p.queued)
-			{
-				p.queued = false;
-				float dx, dy;
-				aimDelta(dx, dy);
-				StartAttack(dx, dy);
-			}
+			p.queued = false;
+			float dx, dy;
+			aimDelta(dx, dy);
+			StartAttack(p, dx, dy);
 		}
 	}
 
@@ -362,9 +426,8 @@ void FieldScene::UpdatePlayer(float dt)
 		TryInteract();
 }
 
-void FieldScene::StartAttack(float dx, float dy)
+void FieldScene::StartAttack(Actor& p, float dx, float dy)
 {
-	Player& p = m_Player;
 	float len = Len(dx, dy);
 	if (len < 1e-3f)
 	{
@@ -382,29 +445,30 @@ void FieldScene::StartAttack(float dx, float dy)
 	p.dirX = wx / wl;
 	p.dirY = wy / wl;
 	p.facing = FacingFromScreen(dx, dy);
-	p.attackDur = BASE_ATTACK_TIME / m_P.Stats().attackSpeed;
+	p.attackDur = BASE_ATTACK_TIME / Prog(p).Stats().attackSpeed;
 	p.attackT = 0.f;
 	p.attackHit = false;
 
 	Effect e;
 	e.type = FxType::Slash;
-	e.followPlayer = true;
+	e.follow = Index(p);
 	e.ground = false;
 	e.life = p.attackDur * 0.8f;
 	e.angle = std::atan2(p.dirX + p.dirY, p.dirX - p.dirY);
 	e.size = ATTACK_RANGE * TILE_PX * 1.08f;
 	e.color = Color(1.f, 1.f, 1.f, 0.95f);
-	e.color2 = Color::Rgb(170, 214, 255);
+	e.color2 = p.pkMode ? Color::Rgb(255, 130, 120) : Color::Rgb(170, 214, 255);
 	e.z = 26.f;
 	m_Effects.push_back(e);
 }
 
-void FieldScene::ResolveAttack()
+void FieldScene::ResolveAttack(Actor& p)
 {
-	Player& p = m_Player;
 	p.attackHit = true;
-	const DerivedStats st = m_P.Stats();
+	const DerivedStats st = Prog(p).Stats();
+	const int self = Index(p);
 	bool any = false, anyCrit = false;
+	bool involvesMe = p.local;
 	for (Monster& m : m_Monsters)
 	{
 		if (m.state == MState::Dying || m.state == MState::Dead || m.spawnFx > 0.4f)
@@ -421,21 +485,47 @@ void FieldScene::ResolveAttack()
 			base *= st.critDamage;
 		const int dmg = std::max(1, (int)std::lround(Mitigate(base, m.def->defense)));
 		const float kx = d > 0.01f ? ox / d : p.dirX, ky = d > 0.01f ? oy / d : p.dirY;
-		DamageMonster(m, dmg, crit, kx, ky);
+		DamageMonster(m, dmg, crit, kx, ky, self);
 		any = true;
 		anyCrit = anyCrit || crit;
 	}
-	if (any)
+
+	// other players: the local player hits anyone the PK rules allow inside the arc,
+	// bots only ever hit the one player they chose to fight
+	for (Actor& t : m_Actors)
+	{
+		if (&t == &p || !CanAttack(p, t))
+			continue;
+		if (!p.local && Index(t) != p.foe)
+			continue;
+		const float ox = t.x - p.x, oy = t.y - p.y;
+		const float d = Len(ox, oy);
+		if (d > ATTACK_RANGE + PLAYER_RADIUS)
+			continue;
+		if (d > 0.55f && (ox * p.dirX + oy * p.dirY) / d < ATTACK_COS)
+			continue;
+		float base = st.attack * PVP_DAMAGE;
+		const bool crit = Rand01() < st.critChance;
+		if (crit)
+			base *= st.critDamage;
+		DamageActor(t, base, p.x, p.y, self, crit);
+		any = true;
+		anyCrit = anyCrit || crit;
+		involvesMe = involvesMe || t.local;
+	}
+	if (any && involvesMe)
 	{
 		m_HitStop = anyCrit ? 0.09f : 0.05f;
 		m_Shake = std::max(m_Shake, anyCrit ? 7.f : 4.f);
 	}
 }
 
-void FieldScene::DamageMonster(Monster& m, int amount, bool crit, float kx, float ky)
+void FieldScene::DamageMonster(Monster& m, int amount, bool crit, float kx, float ky, int attacker)
 {
 	const MonsterDef& def = *m.def;
 	m.hp -= (float)amount;
+	if (attacker >= 0)
+		m.target = attacker;   // turn on whoever hit it
 	m.flash = 1.f;
 	m.hpShow = 4.f;
 	const float kb = def.poise ? 0.8f : 4.8f;
@@ -469,16 +559,35 @@ void FieldScene::DamageMonster(Monster& m, int amount, bool crit, float kx, floa
 	m_Effects.push_back(flash);
 
 	if (m.hp <= 0.f)
-		KillMonster(m);
+		KillMonster(m, attacker);
 }
 
-void FieldScene::KillMonster(Monster& m)
+void FieldScene::KillMonster(Monster& m, int killer)
 {
 	const MonsterDef& def = *m.def;
 	m.state = MState::Dying;
 	m.stateT = 0.f;
 	m.hp = 0.f;
 	m.z = 0.f;
+	m.target = -1;
+
+	if (killer >= 0)
+	{
+		// hunting slowly washes a player killer's name clean
+		PlayerProgress& kp = Prog(m_Actors[killer]);
+		if (kp.karma < 0)
+			kp.karma = std::min(0, kp.karma + 5);
+	}
+	if (killer > 0)
+	{
+		// a bot's kill: it takes the experience itself, loot stays on the ground for anyone
+		Actor& bot = m_Actors[killer];
+		if (bot.prog.AddExp(def.exp) > 0)
+			BotSpendPoints(bot);
+		SpawnDrops(def.drops, m.x, m.y, 0.f);
+		Burst(m.x, m.y, 20.f, 12, Color::Rgb(255, 190, 110), 4.f, 3.f);
+		return;
+	}
 	++m_Kills[def.id];
 
 	JsonWriter e = m_Ctx.monitor.BeginEvent("monster.killed");
@@ -523,20 +632,28 @@ void FieldScene::KillMonster(Monster& m)
 	}
 }
 
-void FieldScene::DamagePlayer(float amount, float fromX, float fromY)
+// attacker: actor index for player-vs-player hits, -1 for monsters
+void FieldScene::DamageActor(Actor& p, float amount, float fromX, float fromY, int attacker, bool crit)
 {
-	Player& p = m_Player;
-	if (p.invuln > 0.f || p.deadT >= 0.f)
+	if (p.invuln > 0.f || !Alive(p))
 		return;
-	const DerivedStats st = m_P.Stats();
+	PlayerProgress& pr = Prog(p);
+	const DerivedStats st = pr.Stats();
+	const bool pvp = attacker >= 0;
+	if (pvp)
+		OnPkHit(m_Actors[attacker], p);
 	const int dmg = std::max(1, (int)std::lround(Mitigate(amount * (0.9f + 0.2f * Rand01()), st.defense)));
-	m_P.hp -= (float)dmg;
-	p.invuln = IFRAMES;
+	pr.hp -= (float)dmg;
+	p.invuln = pvp ? PVP_IFRAMES : IFRAMES;
 	p.flash = 1.f;
 	p.calmT = 0.f;
-	m_Shake = std::max(m_Shake, 8.f);
-	m_HurtVignette = 1.f;
-	AddText(std::to_wstring(dmg), p.x, p.y, 70.f, C_HURT, 0);
+	if (p.local)
+	{
+		m_Shake = std::max(m_Shake, 8.f);
+		m_HurtVignette = 1.f;
+	}
+	const bool mine = p.local || (pvp && m_Actors[attacker].local);
+	AddText(std::to_wstring(dmg), p.x, p.y, 70.f, p.local ? C_HURT : (crit ? C_CRIT : C_DAMAGE), crit && mine ? 1 : 0);
 	Burst(p.x, p.y, 40.f, 8, C_HURT, 3.f, 2.6f);
 
 	// knock the player back a little
@@ -556,18 +673,38 @@ void FieldScene::DamagePlayer(float amount, float fromX, float fromY)
 		}
 	}
 
-	if (m_P.hp <= 0.f)
+	if (pr.hp <= 0.f)
+		KillActor(p, attacker);
+}
+
+void FieldScene::KillActor(Actor& p, int killer)
+{
+	PlayerProgress& pr = Prog(p);
+	const bool wasFlagged = Flagged(p);
+	pr.hp = 0.f;
+	p.deadT = 0.f;
+	p.attackT = -1.f;
+	p.queued = false;
+	p.killer = killer;
+	p.lostGold = 0;
+	const int self = Index(p);
+	for (Monster& m : m_Monsters)
 	{
-		m_P.hp = 0.f;
-		p.deadT = 0.f;
+		if (m.target != self)
+			continue;
+		m.target = -1;
+		if (m.state != MState::Dying && m.state != MState::Dead)
+			m.state = MState::Return;
+	}
+	if (killer >= 0)
+		OnPkKill(m_Actors[killer], p, wasFlagged);
+
+	if (p.local)
+	{
 		JsonWriter e = m_Ctx.monitor.BeginEvent("player.died");
-		e.Field("zone", FIELD_ZONE).Field("level", m_P.level);
+		e.Field("zone", FIELD_ZONE).Field("level", m_P.level).Field("pk", killer >= 0);
 		m_Ctx.monitor.Send(e);
-		p.attackT = -1.f;
-		for (Monster& m : m_Monsters)
-			if (m.state != MState::Dying && m.state != MState::Dead)
-				m.state = MState::Return;
-		m_Toasts.Push(L"쓰러졌습니다…", C_HURT);
+		m_Toasts.Push(killer >= 0 ? m_Actors[killer].name + L"에게 쓰러졌습니다…" : std::wstring(L"쓰러졌습니다…"), C_HURT);
 	}
 }
 
@@ -580,11 +717,18 @@ void FieldScene::MoveMonster(Monster& m, float dx, float dy, bool* blocked)
 	auto ok = [&](float x, float y) {
 		if (m_World.Blocked(x, y, r))
 			return false;
-		// never push into the player; the attack contact check happens before this distance
-		const float pdx = x - m_Player.x, pdy = y - m_Player.y;
+		// never push into a player; the attack contact check happens before this distance
 		const float minD = r + PLAYER_RADIUS;
-		return m_Player.deadT >= 0.f || pdx * pdx + pdy * pdy >= minD * minD ||
-			pdx * pdx + pdy * pdy > (m.x - m_Player.x) * (m.x - m_Player.x) + (m.y - m_Player.y) * (m.y - m_Player.y);
+		for (const Actor& a : m_Actors)
+		{
+			if (!Alive(a))
+				continue;
+			const float pdx = x - a.x, pdy = y - a.y;
+			const float nd = pdx * pdx + pdy * pdy;
+			if (nd < minD * minD && nd <= (m.x - a.x) * (m.x - a.x) + (m.y - a.y) * (m.y - a.y))
+				return false;
+		}
+		return true;
 	};
 	bool moved = true;
 	if (ok(m.x + dx, m.y + dy))
@@ -629,7 +773,7 @@ void FieldScene::UpdateMonster(Monster& m, float dt)
 	if (m.state == MState::Dead)
 	{
 		m.respawnT -= dt;
-		const float pdx = m.homeX - m_Player.x, pdy = m.homeY - m_Player.y;
+		const float pdx = m.homeX - Me().x, pdy = m.homeY - Me().y;
 		if (m.respawnT <= 0.f && pdx * pdx + pdy * pdy > 10.f * 10.f)
 			SpawnMonster(m, true);
 		return;
@@ -654,10 +798,26 @@ void FieldScene::UpdateMonster(Monster& m, float dt)
 		m.vy *= k;
 	}
 
-	const Player& p = m_Player;
-	const bool playerAlive = p.deadT < 0.f;
+	// target: keep the current one while it lives, otherwise notice the nearest player in range
+	if (m.target >= 0 && !Alive(m_Actors[m.target]))
+		m.target = -1;
+	if (m.target < 0 && (m.state == MState::Idle || m.state == MState::Wander))
+	{
+		float best = def.aggro;
+		for (const Actor& a : m_Actors)
+		{
+			const float d = Len(a.x - m.x, a.y - m.y);
+			if (Alive(a) && d < best)
+			{
+				best = d;
+				m.target = Index(a);
+			}
+		}
+	}
+	const bool playerAlive = m.target >= 0;
+	const Actor& p = m_Actors[playerAlive ? m.target : 0];
 	const float pdx = p.x - m.x, pdy = p.y - m.y;
-	const float dist = Len(pdx, pdy);
+	const float dist = playerAlive ? Len(pdx, pdy) : 1e9f;
 	const float homeDist = Len(m.homeX - m.x, m.homeY - m.y);
 	m.moving = false;
 
@@ -742,6 +902,7 @@ void FieldScene::UpdateMonster(Monster& m, float dt)
 	{
 		if (!playerAlive || dist > def.aggro * 2.2f || homeDist > LEASH)
 		{
+			m.target = -1;
 			m.state = MState::Return;
 			break;
 		}
@@ -812,7 +973,7 @@ void FieldScene::UpdateMonster(Monster& m, float dt)
 		if (!m.hitPlayer && canHit && playerAlive && dist < def.radius + PLAYER_RADIUS + 0.35f)
 		{
 			m.hitPlayer = true;
-			DamagePlayer(def.attack, m.x, m.y);
+			DamageActor(m_Actors[m.target], def.attack, m.x, m.y, -1);
 		}
 		if (blocked && def.kind == MonsterKind::Charger)
 		{
@@ -894,7 +1055,7 @@ void FieldScene::SpawnDrops(const std::vector<DropEntry>& table, float x, float 
 
 void FieldScene::UpdateDrops(float dt)
 {
-	const Player& p = m_Player;
+	const Actor& p = Me();
 	for (size_t i = 0; i < m_Drops.size();)
 	{
 		Drop& d = m_Drops[i];
@@ -961,7 +1122,7 @@ void FieldScene::Collect(const Drop& d)
 		m_ExpPopupValue += d.count;
 		m_ExpPopup = 1.3f;
 		AddExp(d.count);
-		Burst(m_Player.x, m_Player.y, 36.f, 3, C_EXP, 1.5f, 2.2f);
+		Burst(Me().x, Me().y, 36.f, 3, C_EXP, 1.5f, 2.2f);
 		return;
 	}
 	const ItemDef* item = m_Ctx.rpg.Item(d.item);
@@ -972,7 +1133,7 @@ void FieldScene::Collect(const Drop& d)
 		const int gold = item->value * d.count;
 		m_P.gold += gold;
 		m_GoldEarned += gold;
-		AddText(L"+" + std::to_wstring(gold) + L" G", m_Player.x, m_Player.y, 96.f, C_GOLD_TEXT, 2);
+		AddText(L"+" + std::to_wstring(gold) + L" G", Me().x, Me().y, 96.f, C_GOLD_TEXT, 2);
 	}
 	else
 	{
@@ -990,11 +1151,11 @@ void FieldScene::AddExp(int amount)
 	JsonWriter e = m_Ctx.monitor.BeginEvent("player.level_up");
 	e.Field("zone", FIELD_ZONE).Field("level", m_P.level);
 	m_Ctx.monitor.Send(e);
-	m_Player.hpTrail = 1.f;
+	Me().hpTrail = 1.f;
 	m_LevelBannerT = 0.f;
 	Effect pillar;
 	pillar.type = FxType::Pillar;
-	pillar.followPlayer = true;
+	pillar.follow = 0;
 	pillar.ground = false;
 	pillar.life = 1.4f;
 	pillar.color = Color(1.f, 0.9f, 0.5f, 1.f);
@@ -1002,13 +1163,13 @@ void FieldScene::AddExp(int amount)
 	m_Effects.push_back(pillar);
 	Effect ring;
 	ring.type = FxType::Ring;
-	ring.followPlayer = true;
+	ring.follow = 0;
 	ring.life = 0.9f;
 	ring.size = 3.4f * TILE_PX;
 	ring.color = Color(1.f, 0.88f, 0.45f, 1.f);
 	ring.color2 = Color(1.f, 0.98f, 0.8f, 1.f);
 	m_Effects.push_back(ring);
-	Burst(m_Player.x, m_Player.y, 30.f, 36, C_CRIT, 5.f, 3.4f);
+	Burst(Me().x, Me().y, 30.f, 36, C_CRIT, 5.f, 3.4f);
 	m_Toasts.Push(L"레벨 업!  Lv." + std::to_wstring(m_P.level) + L"  ·  스탯 포인트 +" + std::to_wstring(levels * 3), C_CRIT);
 	if (!m_HintLevelUp)
 	{
@@ -1019,7 +1180,7 @@ void FieldScene::AddExp(int amount)
 
 void FieldScene::UsePotion()
 {
-	Player& p = m_Player;
+	Actor& p = Me();
 	if (p.potionCd > 0.f || p.deadT >= 0.f)
 		return;
 	const DerivedStats st = m_P.Stats();
@@ -1043,7 +1204,7 @@ void FieldScene::UsePotion()
 	AddText(L"+" + std::to_wstring((int)heal), p.x, p.y, 80.f, C_HEAL, 0);
 	Effect ring;
 	ring.type = FxType::Ring;
-	ring.followPlayer = true;
+	ring.follow = 0;
 	ring.life = 0.6f;
 	ring.size = 1.6f * TILE_PX;
 	ring.color = Color(0.5f, 1.f, 0.55f, 0.9f);
@@ -1060,7 +1221,7 @@ int FieldScene::NearestChest() const
 	{
 		if (m_Chests[i].opened)
 			continue;
-		const float d = Len(m_Chests[i].x - m_Player.x, m_Chests[i].y - m_Player.y);
+		const float d = Len(m_Chests[i].x - Me().x, m_Chests[i].y - Me().y);
 		if (d < bestD)
 		{
 			bestD = d;
@@ -1072,12 +1233,12 @@ int FieldScene::NearestChest() const
 
 bool FieldScene::NearGate() const
 {
-	return Len(m_Layout.gate.x - m_Player.x, m_Layout.gate.y - m_Player.y) < 1.8f;
+	return Len(m_Layout.gate.x - Me().x, m_Layout.gate.y - Me().y) < 1.8f;
 }
 
 void FieldScene::TryInteract()
 {
-	if (m_Player.deadT >= 0.f)
+	if (Me().deadT >= 0.f)
 		return;
 	const int c = NearestChest();
 	if (c >= 0)
@@ -1150,10 +1311,10 @@ void FieldScene::UpdateEffects(float dt)
 	for (Effect& e : m_Effects)
 	{
 		e.t += dt;
-		if (e.followPlayer)
+		if (e.follow >= 0 && e.follow < (int)m_Actors.size())
 		{
-			e.x = m_Player.x;
-			e.y = m_Player.y;
+			e.x = m_Actors[e.follow].x;
+			e.y = m_Actors[e.follow].y;
 		}
 	}
 	m_Effects.erase(std::remove_if(m_Effects.begin(), m_Effects.end(), [](const Effect& e) { return e.t >= e.life; }), m_Effects.end());
@@ -1212,18 +1373,24 @@ void FieldScene::Render()
 	WorldView::DrawGround(m_Ctx, m_World, m_Cam, m_Ctx.forest, 0.28f);
 
 	std::vector<WorldView::Actor> actors;
-	actors.reserve(m_Monsters.size() + m_Drops.size() + 4);
+	actors.reserve(m_Actors.size() + m_Monsters.size() + m_Drops.size() + 4);
 
-	WorldView::Actor pa;
-	pa.wx = m_Player.x;
-	pa.wy = m_Player.y;
-	pa.seeThroughSource = true;
-	pa.shadow = [this](float sx, float sy) {
-		if (m_Player.deadT < 0.f)
-			m_Ctx.atlas.Draw(m_R, m_Shadow, sx, sy, Color(1.f, 1.f, 1.f, 0.9f), false, 0.85f);
-	};
-	pa.draw = [this](float sx, float sy) { DrawPlayer(sx, sy); };
-	actors.push_back(pa);
+	for (size_t i = 0; i < m_Actors.size(); ++i)
+	{
+		const Actor& ac = m_Actors[i];
+		if (!ac.local && ac.deadT > 1.3f)
+			continue;   // dissolved; waiting to respawn at the camp
+		WorldView::Actor pa;
+		pa.wx = ac.x;
+		pa.wy = ac.y;
+		pa.seeThroughSource = ac.local || std::hypot(ac.x - Me().x, ac.y - Me().y) < 10.f;
+		pa.shadow = [this, i](float sx, float sy) {
+			if (Alive(m_Actors[i]))
+				m_Ctx.atlas.Draw(m_R, m_Shadow, sx, sy, Color(1.f, 1.f, 1.f, 0.9f), false, 0.85f);
+		};
+		pa.draw = [this, i](float sx, float sy) { DrawActor(m_Actors[i], sx, sy); };
+		actors.push_back(std::move(pa));
+	}
 
 	for (size_t i = 0; i < m_Monsters.size(); ++i)
 	{
@@ -1241,7 +1408,7 @@ void FieldScene::Render()
 		};
 		a.draw = [this, i](float sx, float sy) { DrawMonster(m_Monsters[i], sx, sy); };
 		// keep monsters that matter in view readable when they walk behind trees
-		const float near = std::hypot(m.x - m_Player.x, m.y - m_Player.y);
+		const float near = std::hypot(m.x - Me().x, m.y - Me().y);
 		if (m.def->elite || (near < 9.f && m.state != MState::Idle && m.state != MState::Wander))
 		{
 			a.seeThroughSource = true;
@@ -1312,16 +1479,15 @@ void FieldScene::Render()
 	r->Flush();
 }
 
-void FieldScene::DrawPlayer(float sx, float sy)
+void FieldScene::DrawActor(const Actor& p, float sx, float sy)
 {
-	const Player& p = m_Player;
 	const Sprite* s = p.attackT >= 0.f ? m_PlayerSprites.Attack(p.facing, p.attackT / p.attackDur)
-		: m_PlayerSprites.Pick(p.facing, p.moving, p.animT, m_Time);
+		: m_PlayerSprites.Pick(p.facing, p.moving, p.animT, m_Time + Index(p) * 0.37f);
 
 	SpriteFx fx;
 	fx.flash = p.flash * 0.8f;
 	fx.flashRed = 1.f;
-	Color tint = WORLD_TINT;
+	Color tint(WORLD_TINT.r * p.tint.r, WORLD_TINT.g * p.tint.g, WORLD_TINT.b * p.tint.b, 1.f);
 	if (p.deadT >= 0.f)
 		fx.dissolve = Ui::Clamp01(p.deadT / 1.2f);
 	else if (p.invuln > 0.f && p.flash <= 0.f && std::fmod(p.invuln, 0.16f) < 0.08f)
@@ -1413,6 +1579,29 @@ void FieldScene::DrawGroundEffects()
 		}
 		m_R->DrawFx(fx);
 	}
+	// edge of the camp safe zone, faint unless the player is near the line
+	{
+		const float cx = m_Layout.spawn.x + 0.5f, cy = m_Layout.spawn.y + 0.5f;
+		const float edge = std::fabs(Len(Me().x - cx, Me().y - cy) - SAFE_RADIUS);
+		if (edge < 8.f)
+		{
+			float sx, sy;
+			ToScreen(cx, cy, sx, sy);
+			FxParams fx;
+			fx.type = FxType::Ring;
+			fx.cx = sx;
+			fx.cy = sy;
+			fx.rx = SAFE_RADIUS * TILE_PX;
+			fx.ry = fx.rx * 0.5f;
+			fx.p0 = 0.98f;
+			fx.p1 = 0.025f;
+			const float a = 0.18f + 0.3f * Ui::Clamp01(1.f - edge / 4.f);
+			fx.color = Color(0.55f, 0.8f, 1.f, a);
+			fx.color2 = Color(0.8f, 0.92f, 1.f, a);
+			m_R->DrawFx(fx);
+		}
+	}
+
 	for (const Effect& e : m_Effects)
 	{
 		if (!e.ground)
@@ -1499,7 +1688,7 @@ void FieldScene::SetupDebug(int scene)
 {
 	m_AreaTitleT = scene == 1 ? 1.0f : 10.f;
 	m_Toasts = Ui::ToastList();
-	Player& p = m_Player;
+	Actor& p = Me();
 	auto nearest = [&](const char* id) -> Monster* {
 		Monster* best = nullptr;
 		float bestD = 1e9f;
@@ -1546,11 +1735,11 @@ void FieldScene::SetupDebug(int scene)
 				m->state = MState::Chase;
 			}
 		}
-		StartAttack(1.f, 0.35f);
+		StartAttack(p, 1.f, 0.35f);
 		for (Monster& m : m_Monsters)
 			if (Len(m.x - p.x, m.y - p.y) < 2.2f && m.def->id == "slime")
 			{
-				DamageMonster(m, 9, true, 0.8f, 0.2f);
+				DamageMonster(m, 9, true, 0.8f, 0.2f, 0);
 				break;
 			}
 		m_HitStop = 0.f;
@@ -1660,6 +1849,31 @@ void FieldScene::SetupDebug(int scene)
 			m->hp = m->def->hp * 0.64f;
 		}
 		break;
+	case 9: // PK duel outside the camp: a red-named player killer closes in
+	{
+		m_P.level = 4;
+		for (Actor& a : m_Actors)
+		{
+			if (a.local || a.style != BotStyle::Pker)
+				continue;
+			p.x = m_Layout.spawn.x + 0.5f + 8.f;
+			p.y = m_Layout.spawn.y + 1.0f;
+			for (int i = 0; i < 20 && m_World.Blocked(p.x, p.y, PLAYER_RADIUS); ++i)
+				p.y += 0.5f;
+			a.x = p.x + 1.3f;
+			a.y = p.y - 0.4f;
+			a.foe = 0;
+			a.foeT = 20.f;
+			a.mind = BotMind::Engage;
+			a.hostileT = 30.f;
+			a.hpTrail = 0.8f;
+			a.prog.hp = a.prog.Stats().maxHp * 0.7f;
+			m_P.hp = m_P.Stats().maxHp * 0.55f;
+			p.pkMode = true;
+			break;
+		}
+		break;
+	}
 	default:
 		break;
 	}
@@ -1719,10 +1933,36 @@ void FieldScene::ReportZones(JsonWriter& w) const
 		.Field("cleared", m_Cleared)
 		.EndObject();
 	w.Key("player").BeginObject()
-		.Field("x", (double)m_Player.x)
-		.Field("y", (double)m_Player.y)
-		.Field("dead", m_Player.deadT >= 0.f)
+		.Field("x", (double)Me().x)
+		.Field("y", (double)Me().y)
+		.Field("dead", Me().deadT >= 0.f)
+		.Field("karma", m_P.karma)
+		.Field("pk_mode", Me().pkMode)
+		.Field("safe_zone", Me().inSafe)
 		.EndObject();
+
+	static const char* const MIND_NAMES[] = { "hunt", "engage", "retreat", "wander" };
+	static const char* const STYLE_NAMES[] = { "peaceful", "pker", "guard" };
+	w.Key("adventurers").BeginArray();
+	for (const Actor& a : m_Actors)
+	{
+		if (a.local)
+			continue;
+		w.BeginObject()
+			.Field("name", a.name)
+			.Field("style", STYLE_NAMES[(int)a.style])
+			.Field("mind", MIND_NAMES[(int)a.mind])
+			.Field("level", a.prog.level)
+			.Field("hp", (double)a.prog.hp)
+			.Field("max_hp", a.prog.Stats().maxHp)
+			.Field("karma", a.prog.karma)
+			.Field("purple", Purple(a))
+			.Field("dead", !Alive(a))
+			.Field("x", (double)a.x)
+			.Field("y", (double)a.y)
+			.EndObject();
+	}
+	w.EndArray();
 
 	w.Key("mob_types").BeginArray();
 	for (const std::string& id : m_Ctx.rpg.MonsterOrder())

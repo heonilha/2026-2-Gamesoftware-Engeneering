@@ -41,6 +41,7 @@ struct PlayerProgress
 	int gold = 0;
 	int attr[ATTR_COUNT] = { 5, 5, 5, 5 };
 	float hp = 0.f;
+	int karma = 0;                     // PK alignment: < 0 is a chaotic (red-named) player killer
 	std::vector<InventorySlot> inventory;
 
 	void Reset();

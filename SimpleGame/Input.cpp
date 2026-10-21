@@ -44,6 +44,7 @@ void Input::Poll()
 	m_Now[Stats] = KeyDown('C') || KeyDown(VK_TAB);
 	m_Now[Cancel] = KeyDown(VK_ESCAPE);
 	m_Now[MouseLeft] = KeyDown(VK_LBUTTON);
+	m_Now[PkMode] = KeyDown('P');
 
 	POINT pt;
 	RECT rc;

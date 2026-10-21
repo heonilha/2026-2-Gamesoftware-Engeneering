@@ -187,6 +187,7 @@
     <ClCompile Include="Context.cpp" />
     <ClCompile Include="Dialogue.cpp" />
     <ClCompile Include="FieldHud.cpp" />
+    <ClCompile Include="FieldPk.cpp" />
     <ClCompile Include="FieldScene.cpp" />
     <ClCompile Include="Font.cpp" />
     <ClCompile Include="Game.cpp" />
