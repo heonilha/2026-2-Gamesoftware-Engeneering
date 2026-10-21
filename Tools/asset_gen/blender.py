@@ -6,8 +6,9 @@ blender_index.py. This module turns every packed frame into an atlas task, so th
 build (and the game's first-run asset cache) never needs Blender itself.
 
 A sprite listed here replaces the procedural sprite of the same name. Animated sets replace
-the whole set: every procedural frame that starts with one of OVERRIDE_PREFIXES is dropped
-so a 3D character never mixes with leftover 2D frames.
+the whole set: every procedural animation frame of an id rendered here is dropped (frame counts
+differ), so a 3D character never mixes with leftover 2D frames. Other sprites that merely share
+the prefix (e.g. the "mushroom_patch" decoration) are kept.
 """
 import os
 import re
@@ -57,9 +58,12 @@ def frame(sheet, digest, x, y, w, h, ax, ay, fw, fd):
 TASKS = [(name, 'frame', (sheet, SHEETS[sheet], x, y, w, h, ax, ay, fw, fd))
          for name, sheet, x, y, w, h, ax, ay, fw, fd in SPRITES]
 
-OVERRIDE_PREFIXES = sorted({m.group('id') + '_' for m in (_ANIM.match(t[0]) for t in TASKS) if m})
+OVERRIDE_IDS = {m.group('id') for m in (_ANIM.match(t[0]) for t in TASKS) if m}
 OVERRIDE_NAMES = {t[0] for t in TASKS}
 
 
 def overrides(name):
-    return name in OVERRIDE_NAMES or any(name.startswith(p) for p in OVERRIDE_PREFIXES)
+    if name in OVERRIDE_NAMES:
+        return True
+    m = _ANIM.match(name)
+    return bool(m) and m.group('id') in OVERRIDE_IDS

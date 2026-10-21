@@ -24,7 +24,7 @@ public:
 	bool WantsQuit() const { return m_Quit; }
 	void OnWindowClose();   // saves the character if the window is closed while hunting
 	void SetInputEnabled(bool enabled) { m_Ctx.input.SetEnabled(enabled); }
-	// Scripted scene for --shot captures: 0-6 village, 10 title, 11+ hunting field.
+	// Scripted scene for --shot captures: 10 title, any other number a moment in the world (WorldScene::SetupDebug).
 	void SetDebugScene(int scene, uint32_t seed, bool hasSeed);
 	void RequestScreenshot(const std::string& path) { m_ScreenshotPath = path; }
 	// Live state feed to the monitoring server (Tools/monitor). Off unless configured.
@@ -36,7 +36,6 @@ private:
 	std::unique_ptr<Scene> CreateScene(SceneId id);
 	void DrawLoading();
 	void SendSnapshot();
-	bool InField() const;
 	bool InPlay() const;    // a scene whose player state is worth saving
 	void SaveProgress();
 	uint32_t NextSeed();

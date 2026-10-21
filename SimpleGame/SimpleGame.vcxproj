@@ -163,22 +163,24 @@
     <ClInclude Include="Atlas.h" />
     <ClInclude Include="Context.h" />
     <ClInclude Include="Dialogue.h" />
-    <ClInclude Include="FieldScene.h" />
+    <ClInclude Include="DialogueView.h" />
     <ClInclude Include="Font.h" />
     <ClInclude Include="Game.h" />
     <ClInclude Include="Input.h" />
     <ClInclude Include="Monitor.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="Rpg.h" />
+    <ClInclude Include="Rumor.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="targetver.h" />
     <ClInclude Include="TextUtil.h" />
     <ClInclude Include="TitleScene.h" />
-    <ClInclude Include="VillageScene.h" />
     <ClInclude Include="Ui.h" />
     <ClInclude Include="World.h" />
+    <ClInclude Include="WorldData.h" />
+    <ClInclude Include="WorldScene.h" />
     <ClInclude Include="WorldView.h" />
   </ItemGroup>
   <ItemGroup>
@@ -186,22 +188,25 @@
     <ClCompile Include="Atlas.cpp" />
     <ClCompile Include="Context.cpp" />
     <ClCompile Include="Dialogue.cpp" />
-    <ClCompile Include="FieldHud.cpp" />
-    <ClCompile Include="FieldPk.cpp" />
-    <ClCompile Include="FieldScene.cpp" />
+    <ClCompile Include="DialogueView.cpp" />
     <ClCompile Include="Font.cpp" />
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="Input.cpp" />
     <ClCompile Include="Monitor.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="Rpg.cpp" />
+    <ClCompile Include="Rumor.cpp" />
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="TextUtil.cpp" />
     <ClCompile Include="TitleScene.cpp" />
-    <ClCompile Include="VillageScene.cpp" />
     <ClCompile Include="Ui.cpp" />
     <ClCompile Include="World.cpp" />
+    <ClCompile Include="WorldData.cpp" />
     <ClCompile Include="WorldGen.cpp" />
+    <ClCompile Include="WorldHud.cpp" />
+    <ClCompile Include="WorldNpc.cpp" />
+    <ClCompile Include="WorldPk.cpp" />
+    <ClCompile Include="WorldScene.cpp" />
     <ClCompile Include="WorldView.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">
@@ -213,6 +218,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\data\rpg.txt" />
+    <None Include="Assets\data\rumors.txt" />
+    <None Include="Assets\data\world.txt" />
     <None Include="Assets\dialogue.txt" />
     <None Include="Shaders\Fx.fs" />
     <None Include="Shaders\Ground.fs" />

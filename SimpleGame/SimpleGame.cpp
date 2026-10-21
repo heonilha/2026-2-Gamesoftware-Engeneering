@@ -142,22 +142,25 @@ int main(int argc, char** argv)
 
 	if (mapCheck > 0)
 	{
-		// --mapcheck N [--seed S]: generate N hunting fields and verify, using only the runtime
-		// collision test, that every walkable spot can be reached from the camp.
+		// --mapcheck N [--seed S]: generate N overworlds and verify, using only the runtime
+		// collision test, that every walkable spot can be reached from the hub.
 		GameContext ctx;
 		ctx.r = g_Renderer;
 		ctx.atlas.Load(g_Renderer, "./Assets/atlas.png", "./Assets/atlas.txt");
 		ctx.rpg.Load("./Assets/data/rpg.txt");
+		ctx.worldDef.Load("./Assets/data/world.txt");
 		const FieldDef& field = ctx.rpg.Field();
 		int failures = 0;
 		for (int i = 0; i < mapCheck; ++i)
 		{
-			const uint32_t s = (hasSeed ? (uint32_t)seed : 1000u) + (uint32_t)i;
+			const uint32_t s = (hasSeed ? (uint32_t)seed : ctx.worldDef.seed) + (uint32_t)i;
+			WorldDef def = ctx.worldDef;
+			def.seed = s;
 			World world;
-			FieldLayout layout;
-			world.BuildField(g_Renderer, ctx.atlas, s, field.size, field.population, field.chests, layout);
+			OverworldLayout layout;
+			world.BuildOverworld(g_Renderer, ctx.atlas, def, field.population, field.chests, layout);
 			int walkable = 0;
-			const int unreachable = world.CountUnreachableWalkable(layout.spawn.x + 0.5f, layout.spawn.y + 1.0f, &walkable);
+			const int unreachable = world.CountUnreachableWalkable(layout.start.x, layout.start.y, &walkable);
 			std::cout << "  seed " << s << ": walkable " << walkable << ", unreachable " << unreachable
 				<< (unreachable > 0 ? "  <-- FAIL" : "") << "\n";
 			if (unreachable > 0)

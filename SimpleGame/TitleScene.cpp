@@ -36,15 +36,13 @@ TitleScene::TitleScene(GameContext& ctx, uint32_t seed)
 	m_Menu.push_back({ L"새로하기", hasSave ? L"처음부터 새로 시작합니다. 기존 저장은 덮어씁니다." : L"햇살마을에 이사 와서 새 삶을 시작합니다.", SceneId::NewGame });
 	m_Menu.push_back({ L"게임 종료", L"다음에 또 만나요!", SceneId::Quit });
 
-	const FieldDef& f = ctx.rpg.Field();
-	m_World.BuildField(ctx.r, ctx.atlas, seed, f.size, f.population, f.chests, m_Layout);
-	WorldView::Follow(m_Cam, m_Layout.spawn.x, m_Layout.spawn.y, 0.f, true);
+	(void)seed;
+	// the backdrop is the real world (built once per run), seen from above the hub's plaza
+	m_Center = ctx.layout.villages.empty() ? ctx.layout.start : ctx.layout.villages[0].center;
+	WorldView::Follow(m_Cam, m_Center.x, m_Center.y, 0.f, true);
 }
 
-TitleScene::~TitleScene()
-{
-	m_World.Release(m_Ctx.r);
-}
+TitleScene::~TitleScene() = default;
 
 void TitleScene::Update(float dt)
 {
@@ -52,7 +50,7 @@ void TitleScene::Update(float dt)
 	m_SelectT += dt;
 	// slow orbit around the camp
 	const float a = m_T * 0.045f;
-	WorldView::Follow(m_Cam, m_Layout.spawn.x + std::cos(a) * 7.f, m_Layout.spawn.y + std::sin(a) * 7.f, dt, false, 0.f);
+	WorldView::Follow(m_Cam, m_Center.x + std::cos(a) * 9.f, m_Center.y + std::sin(a) * 9.f, dt, false, 0.f);
 
 	Input& in = m_Ctx.input;
 	if (in.Pressed(Input::Up))
@@ -89,15 +87,9 @@ void TitleScene::Render()
 	Renderer* r = m_Ctx.r;
 	const float W = (float)r->Width(), H = (float)r->Height();
 	r->BeginFrame(Color(0.1f, 0.14f, 0.1f));
-	WorldView::DrawGround(m_Ctx, m_World, m_Cam, m_Ctx.forest, 0.28f);
+	WorldView::DrawGround(m_Ctx, m_Ctx.world, m_Cam, m_Ctx.forest, 0.28f);
 	std::vector<WorldView::Actor> actors;
-	WorldView::Actor fire;
-	fire.wx = m_Layout.campfire.x;
-	fire.wy = m_Layout.campfire.y;
-	fire.depthBias = 0.02f;
-	fire.draw = [this](float sx, float sy) { WorldView::DrawCampfireFlame(m_Ctx, sx, sy); };
-	actors.push_back(fire);
-	WorldView::DrawWorld(m_Ctx, m_World, m_Cam, actors, Color(1.f, 0.98f, 0.93f, 1.f));
+	WorldView::DrawWorld(m_Ctx, m_Ctx.world, m_Cam, actors, Color(1.f, 0.98f, 0.93f, 1.f));
 
 	// darken the left side where the menu sits, and a soft vignette
 	PanelStyle side;

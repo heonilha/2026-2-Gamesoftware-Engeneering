@@ -121,6 +121,19 @@ aside select { margin-left: auto; font: inherit; font-size: 12px; background: va
 .log li.warn .msg { color: var(--warn); }
 .log li.sys .msg { color: var(--info); }
 .foot { color: var(--ink-3); font-size: 11.5px; margin-top: 8px; }
+.kind.rumors { color: var(--pink); background: var(--pink-soft); }
+.kind.mood { color: var(--info); background: var(--info-soft); }
+.mood-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.mood-row td { padding-top: 7px; padding-bottom: 7px; }
+.meter { display: inline-flex; align-items: center; gap: 6px; }
+.meter .bar { width: 90px; min-width: 56px; height: 7px; }
+.meter .num { width: 24px; text-align: right; color: var(--ink-2); font-size: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: none; background: var(--panel-2); color: var(--ink-2); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; }
+.seg button.on { background: var(--info-soft); color: var(--info); font-weight: 700; }
+.chart { width: 100%; height: auto; display: block; }
+.heat { display: inline-block; min-width: 46px; text-align: center; border-radius: 4px; padding: 1px 4px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+td.talk { white-space: normal; color: var(--ink-2); max-width: 280px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -192,10 +205,17 @@ const clock = (t) => { const d = new Date(t * 1000), p = (n) => String(n).padSta
 
 // ---- vocabularies
 const NPC_STATE = {
-  talking: ["대화 중", "--pink", "--pink-soft"], walking: ["이동 중", "--info", "--info-soft"],
-  resting: ["휴식", "--warn", "--warn-soft"], idle: ["대기", "--ink-2", "--muted-soft"],
+  talking: ["플레이어와 대화", "--pink", "--pink-soft"], chatting: ["수다", "--accent", "--accent-soft"],
+  walking: ["이동 중", "--info", "--info-soft"], traveling: ["다른 마을로", "--info", "--info-soft"],
+  fleeing: ["도망", "--bad", "--bad-soft"], defending: ["방어", "--bad", "--bad-soft"],
+  resting: ["휴식", "--warn", "--warn-soft"], idle: ["대기", "--ink-2", "--muted-soft"], dead: ["사망", "--ink-3", "--muted-soft"],
 };
-const ROLE = { elder: "이장", neighbour: "이웃", walker: "주민" };
+const ROLE = { elder: "노인", neighbour: "이웃", walker: "주민", farmer: "농부", fisher: "어부", merchant: "상인",
+  woodcutter: "나무꾼", kid: "아이", guard: "자경단", youth: "청년", carrier: "행상", special: "특별 NPC" };
+const MOOD = { calm: ["--info", "--info-soft"], lively: ["--ok", "--ok-soft"], uneasy: ["--warn", "--warn-soft"], fear: ["--bad", "--bad-soft"] };
+const METRICS = [["safety", "안전감", "--info"], ["cheer", "활기", "--accent"], ["trust", "플레이어 평판", "--ok"], ["buzz", "소문 열기", "--pink"]];
+const RUMOR_TYPE = { murder: "살인", assault: "폭행", pk: "모험가 살해", slain_by_monster: "괴물 피해", monster_hunt: "괴물 사냥",
+  elite_slain: "왕슬라임 처치", outlaw_slain: "현상범 처치", rescue: "구조", newcomer: "이주민" };
 const TONE = { friendly: "다정함", polite: "예의 바름", cold: "무뚝뚝함" };
 const MOB_STATE = {
   idle: ["대기", "--ink-2", "--muted-soft"], wander: ["배회", "--ok", "--ok-soft"],
@@ -204,7 +224,7 @@ const MOB_STATE = {
   stunned: ["기절", "--warn", "--warn-soft"], return: ["귀환", "--info", "--info-soft"],
   dying: ["쓰러짐", "--ink-3", "--muted-soft"], dead: ["리스폰 대기", "--ink-3", "--muted-soft"],
 };
-const SCENE = { title: "타이틀", village: "마을", field: "사냥터", loading: "로딩" };
+const SCENE = { title: "타이틀", village: "마을", field: "사냥터", world: "오픈월드", loading: "로딩" };
 const TYPE_COLORS = ["--ok", "--warn", "--bad", "--accent", "--info", "--pink"];
 const chip = (label, c, cs) => `<span class="chip" style="--c:var(${c});--cs:var(${cs})">${esc(label)}</span>`;
 const stateChip = (table, key) => { const s = table[key] || [key, "--ink-2", "--muted-soft"]; return chip(s[0], s[1], s[2]); };
@@ -235,44 +255,160 @@ function zoneStatus(z, world, now) {
   return `<span class="pill muted" title="플레이어가 다른 구역에 있으면 마지막으로 받은 상태를 보여 줍니다">마지막 상태 · ${ago(now - z.last_update)}</span>`;
 }
 
+function meter(v, color) {
+  return `<span class="meter">${bar((v ?? 0) / 100, color)}<span class="num">${fmt(v)}</span></span>`;
+}
+
 function villageCard(z, world, now) {
   const s = z.summary || {};
   const npcs = z.npcs || [];
-  const points = npcs.map((n) => ({ x: n.x, y: n.y, c: (NPC_STATE[n.state] || NPC_STATE.idle)[1], big: n.role !== "walker", label: `${n.name} · ${(NPC_STATE[n.state] || [n.state])[0]}` }));
+  // NPC coordinates are world tiles; draw them around the village (bounds) when the zone sends it
+  const bd = z.bounds;
+  const ox = bd ? bd.x - bd.r - 2 : 0, oy = bd ? bd.y - bd.r - 2 : 0, size = bd ? Math.ceil(bd.r * 2 + 4) : undefined;
+  const local = (p) => ({ x: p.x - ox, y: p.y - oy });
+  const points = npcs.filter((n) => n.state !== "dead").map((n) => ({ ...local(n), c: (NPC_STATE[n.state] || NPC_STATE.idle)[1],
+    big: n.special || (n.role !== "walker" && s.safety == null), label: `${n.name} · ${(NPC_STATE[n.state] || [n.state])[0]}` }));
+  const pl = z.player && bd ? local(z.player) : z.player;
+  const showPlayer = pl && (!bd || (pl.x >= 0 && pl.y >= 0 && pl.x <= size && pl.y <= size));
   const rows = npcs.map((n) => {
     const aff = n.affinity ?? 0;
     const mem = n.memories && n.memories.length ? n.memories[n.memories.length - 1] : "";
     return `<tr>
-      <td><b>${esc(n.name || n.id)}</b></td>
+      <td><b>${esc(n.name || n.id)}</b>${n.special ? ` ${chip("특별", "--pink", "--pink-soft")}` : ""}</td>
       <td>${esc(ROLE[n.role] || n.role || "")}</td>
-      <td>${stateChip(NPC_STATE, n.state)}</td>
-      <td class="num">${fmt(n.x, 1)}, ${fmt(n.y, 1)}</td>
+      <td>${stateChip(NPC_STATE, n.state)}${n.away ? ` ${chip("외출", "--info", "--info-soft")}` : ""}</td>
       <td class="num">${fmt(n.player_dist, 1)}</td>
-      <td><span class="aff">${bar((aff + 10) / 20, aff >= 0 ? "--pink" : "--ink-3")}<span class="num">${aff > 0 ? "+" : ""}${aff}</span></span></td>
-      <td>${n.tone ? esc(TONE[n.tone] || n.tone) : `<span style="color:var(--ink-3)">–</span>`}</td>
-      <td>${n.role !== "walker" ? (n.greeted ? chip("인사 완료", "--ok", "--ok-soft") : chip("미완료", "--ink-3", "--muted-soft")) : ""}</td>
-      <td class="mem" title="${esc((n.memories || []).join("\n"))}">${mem ? `「${esc(mem)}」 ${n.memories.length > 1 ? `<small>외 ${n.memories.length - 1}</small>` : ""}` : ""}</td>
+      <td class="num">${n.knows != null ? fmt(n.knows) : ""}</td>
+      <td class="talk">${n.talks_about ? `“${esc(n.talks_about)}”` : (mem ? `「${esc(mem)}」` : "")}</td>
+      <td>${n.special ? `<span class="aff">${bar((aff + 10) / 20, aff >= 0 ? "--pink" : "--ink-3")}<span class="num">${aff > 0 ? "+" : ""}${aff}</span></span>` : ""}</td>
+    </tr>`;
+  }).join("");
+  const rumors = (z.rumors || []).slice().sort((x, y) => y.awareness - x.awareness).map((r) => `<div class="type-row">
+      <div class="nm">${chip(RUMOR_TYPE[r.type] || r.type, r.valence < 0 ? "--bad" : "--ok", r.valence < 0 ? "--bad-soft" : "--ok-soft")} <span>${esc(r.subject || "누군가")}</span>${r.about_player ? " <small>· 플레이어</small>" : ""}</div>
+      ${bar(r.awareness, r.valence < 0 ? "--bad" : "--ok")}
+      <div class="ct">${fmt(r.awareness * 100)}%</div>
+    </div>`).join("");
+  const mk = MOOD[s.mood_key] || MOOD.calm;
+  const key = `${world.id}/${z.id}/npcs`;
+  const legacy = s.safety == null;
+  return `<article class="zone wide ${z.active ? "" : "inactive"}">
+    <div class="zone-head"><span class="kind village">마을</span><h3>${esc(z.name || z.id)}</h3>${s.mood ? chip(s.mood, mk[0], mk[1]) : ""}${s.player_inside ? chip("플레이어 있음", "--accent", "--accent-soft") : ""}${zoneStatus(z, world, now)}</div>
+    <div class="zone-body">
+      <div class="stats">
+        ${stat("주민", `${fmt(s.npcs)}<small> / ${fmt(s.residents ?? s.npcs)}</small>`, legacy ? `주민 ${fmt(s.residents)} · 배회 ${fmt(s.walkers)}` : `사망 ${fmt(s.dead)} · 자경단 ${fmt(s.guards)}`)}
+        ${legacy ? stat("대화 중", fmt(s.talking)) : stat("수다", fmt(s.chatting), `도망 ${fmt(s.fleeing)} · 이동 ${fmt(s.walking)}`)}
+        ${legacy ? stat("이동 중", fmt(s.walking)) : stat("안전감", fmt(s.safety), `활기 ${fmt(s.cheer)}`)}
+        ${legacy ? stat("인사", `${fmt(s.greeted)}<small> / ${fmt(s.residents)}</small>`) : stat("플레이어 평판", fmt(s.trust), `소문 열기 ${fmt(s.buzz)}`)}
+        ${legacy ? stat("평균 호감도", fmt(s.avg_affinity, 1)) : stat("아는 소문", fmt(s.rumors_known), `행상 외출 ${fmt(s.carriers_away)}`)}
+      </div>
+      ${legacy ? "" : `<div class="quest">수다 빈도 <b>${fmt((s.gossip || 0) * 100)}%</b> · 부풀림·오인 확률 <b>${fmt((s.distort || 0) * 100)}%</b>${s.visited ? "" : " · 플레이어 미방문"}</div>`}
+      <div class="split">
+        <div>${minimap(points, showPlayer ? pl : null, size)}<div class="legend">${["idle", "walking", "chatting", "fleeing", "talking"].map((k) => `<span style="--c:var(${NPC_STATE[k][1]})">${NPC_STATE[k][0]}</span>`).join("")}</div></div>
+        <div class="types">${rumors || `<div class="quest">이 마을에 돌고 있는 소문이 없습니다</div>`}</div>
+      </div>
+      <details data-key="${esc(key)}" ${openDetails.has(key) ? "open" : ""}><summary>주민 ${npcs.length}명 · 지금 하는 말</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>이름</th><th>직업</th><th>상태</th><th class="num">거리</th><th class="num">소문</th><th>하는 말 / 기억</th><th>호감도</th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="7" style="color:var(--ink-3)">NPC 없음</td></tr>`}</tbody>
+        </table></div>
+      </details>
+    </div>
+  </article>`;
+}
+
+// ---- village mood statistics: current values and their history (kept in the page, 1 sample/s)
+const moodHistory = new Map();
+let moodMetric = "safety";
+try { moodMetric = localStorage.getItem("monitor-mood-metric") || "safety"; } catch (e) {}
+function recordMood(data) {
+  for (const w of data.worlds || []) for (const z of w.zones || []) {
+    const s = z.summary || {};
+    if (z.kind !== "village" || s.safety == null || !z.active) continue;
+    const k = `${w.id}/${z.id}`;
+    const h = moodHistory.get(k) || [];
+    const t = data.server_time;
+    if (!h.length || t - h[h.length - 1].t >= 0.9) h.push({ t, safety: s.safety, cheer: s.cheer, trust: s.trust, buzz: Math.min(100, s.buzz) });
+    if (h.length > 600) h.splice(0, h.length - 600);
+    moodHistory.set(k, h);
+  }
+}
+function moodChart(w, villages) {
+  const W = 900, H = 170, pad = 26;
+  const series = villages.map((z, i) => ({ z, c: TYPE_COLORS[i % TYPE_COLORS.length], h: moodHistory.get(`${w.id}/${z.id}`) || [] }));
+  const t1 = Math.max(0, ...series.map((s) => (s.h.length ? s.h[s.h.length - 1].t : 0)));
+  const span = 300;
+  const X = (t) => pad + (1 - (t1 - t) / span) * (W - pad - 8), Y = (v) => H - pad + 6 - (v / 100) * (H - pad - 8);
+  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="마을 분위기 추이">`;
+  for (const g of [0, 25, 50, 75, 100])
+    svg += `<line x1="${pad}" x2="${W - 8}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--line)" stroke-width="1"/><text x="${pad - 6}" y="${Y(g) + 4}" text-anchor="end" font-size="10" fill="var(--ink-3)">${g}</text>`;
+  for (const s of series) {
+    const pts = s.h.filter((p) => t1 - p.t <= span).map((p) => `${X(p.t).toFixed(1)},${Y(p[moodMetric]).toFixed(1)}`);
+    if (pts.length > 1) svg += `<polyline points="${pts.join(" ")}" fill="none" stroke="var(${s.c})" stroke-width="2" stroke-linejoin="round"><title>${esc(s.z.name)}</title></polyline>`;
+  }
+  svg += `<text x="${W - 8}" y="${H - 4}" text-anchor="end" font-size="10" fill="var(--ink-3)">최근 5분</text></svg>`;
+  return svg;
+}
+function moodSection(w, now) {
+  const villages = w.zones.filter((z) => z.kind === "village" && (z.summary || {}).safety != null);
+  if (!villages.length) return "";
+  const rows = villages.map((z, i) => {
+    const s = z.summary;
+    const mk = MOOD[s.mood_key] || MOOD.calm;
+    return `<tr class="mood-row">
+      <td><span style="color:var(${TYPE_COLORS[i % TYPE_COLORS.length]})">●</span> <b>${esc(z.name)}</b></td>
+      <td>${chip(s.mood, mk[0], mk[1])}</td>
+      <td>${meter(s.safety, "--info")}</td><td>${meter(s.cheer, "--accent")}</td><td>${meter(s.trust, "--ok")}</td><td>${meter(Math.min(100, s.buzz), "--pink")}</td>
+      <td class="num">${fmt(s.npcs)}/${fmt(s.residents)}</td><td class="num">${fmt(s.rumors_known)}</td>
+    </tr>`;
+  }).join("");
+  const seg = METRICS.map(([k, label]) => `<button type="button" data-metric="${k}" class="${k === moodMetric ? "on" : ""}">${label}</button>`).join("");
+  return `<article class="zone wide">
+    <div class="zone-head"><span class="kind mood">통계</span><h3>마을별 분위기</h3><span class="pill ok" style="margin-left:auto">${villages.length}개 마을</span></div>
+    <div class="zone-body mood-grid">
+      <div class="table-wrap"><table>
+        <thead><tr><th>마을</th><th>분위기</th><th>안전감</th><th>활기</th><th>평판</th><th>소문 열기</th><th class="num">주민</th><th class="num">소문</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table><div class="foot">안전감·활기·평판은 그 마을 주민이 믿는 소문(아는 비율 × 믿음 × 열기)과 인구로 계산됩니다.</div></div>
+      <div><div class="seg" id="moodSeg">${seg}</div>${moodChart(w, villages)}
+        <div class="legend">${villages.map((z, i) => `<span style="--c:var(${TYPE_COLORS[i % TYPE_COLORS.length]})">${esc(z.name)}</span>`).join("")}</div></div>
+    </div>
+  </article>`;
+}
+
+// ---- the rumor mill: each story, how far it has spread through each village
+function rumorCard(z, world, now) {
+  const s = z.summary || {};
+  const names = z.villages || [];
+  const rows = (z.rumors || []).map((r) => {
+    const cells = (r.awareness || []).map((a) => {
+      const pct = Math.round(a * 100);
+      const c = r.valence < 0 ? "208,71,63" : "47,158,91";
+      return `<td class="num"><span class="heat" style="background:rgba(${c},${(0.08 + a * 0.6).toFixed(2)});color:${a > 0.55 ? "#fff" : "var(--ink)"}">${pct ? pct + "%" : "–"}</span></td>`;
+    }).join("");
+    const twist = [r.max_exaggeration ? chip(`부풀림 ×${r.max_exaggeration}`, "--warn", "--warn-soft") : "", r.misattributed ? chip("엉뚱한 사람 지목", "--pink", "--pink-soft") : ""].join(" ");
+    return `<tr>
+      <td>${chip(RUMOR_TYPE[r.type] || r.type, r.valence < 0 ? "--bad" : "--ok", r.valence < 0 ? "--bad-soft" : "--ok-soft")}</td>
+      <td><b>${esc(r.subject || "–")}</b>${r.about_player ? " <small>(플레이어)</small>" : ""}${r.victim ? `<br><small style="color:var(--ink-3)">${esc(r.victim)}</small>` : ""}</td>
+      <td>${esc(r.origin)}<br><small style="color:var(--ink-3)">${esc(r.place)}</small></td>
+      <td><span class="labeled-bar">${bar(r.heat, "--pink")}<span class="num">${fmt(r.heat * 100)}</span></span></td>
+      <td class="num">${ago(r.age)}</td>
+      ${cells}
+      <td>${twist}${r.versions ? ` <small>${r.versions}개 판본</small>` : ""}</td>
     </tr>`;
   }).join("");
   return `<article class="zone wide ${z.active ? "" : "inactive"}">
-    <div class="zone-head"><span class="kind village">마을</span><h3>${esc(z.name || z.id)}</h3>${zoneStatus(z, world, now)}</div>
+    <div class="zone-head"><span class="kind rumors">소문</span><h3>소문 확산</h3>${zoneStatus(z, world, now)}</div>
     <div class="zone-body">
       <div class="stats">
-        ${stat("NPC", fmt(s.npcs), `주민 ${fmt(s.residents)} · 배회 ${fmt(s.walkers)}`)}
-        ${stat("대화 중", fmt(s.talking))}
-        ${stat("이동 중", fmt(s.walking))}
-        ${stat("인사", `${fmt(s.greeted)}<small> / ${fmt(s.residents)}</small>`)}
-        ${stat("평균 호감도", fmt(s.avg_affinity, 1))}
-        ${stat("몬스터", fmt(s.mobs || 0))}
+        ${stat("소문", fmt(s.rumors), `판본 ${fmt(s.versions)}`)}
+        ${stat("전해진 횟수", fmt(s.retellings))}
+        ${stat("왜곡", fmt(s.distortions), "부풀림 + 엉뚱한 지목")}
+        ${stat("발견 안 된 시신", fmt(s.unfound_bodies))}
       </div>
-      ${s.mode ? `<div class="quest">진행 상태 <b>${esc({ explore: "탐색", dialogue: "대화" }[s.mode] || s.mode)}</b></div>` : ""}
-      <div class="split">
-        <div>${minimap(points, z.player)}<div class="legend">${Object.entries(NPC_STATE).map(([, v]) => `<span style="--c:var(${v[1]})">${v[0]}</span>`).join("")}</div></div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>이름</th><th>역할</th><th>상태</th><th class="num">위치</th><th class="num">거리</th><th>호감도</th><th>말투</th><th>인사</th><th>기억</th></tr></thead>
-          <tbody>${rows || `<tr><td colspan="9" style="color:var(--ink-3)">NPC 없음</td></tr>`}</tbody>
-        </table></div>
-      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>종류</th><th>주인공</th><th>시작</th><th>열기</th><th class="num">생긴 지</th>${names.map((n) => `<th class="num">${esc(n)}</th>`).join("")}<th>변형</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="${6 + names.length}" style="color:var(--ink-3)">아직 소문이 없습니다. 목격자가 있는 사건이 일어나면 생깁니다.</td></tr>`}</tbody>
+      </table></div>
     </div>
   </article>`;
 }
@@ -343,7 +479,8 @@ function worldSection(w, now) {
       <span class="labeled-bar">EXP ${bar(p.exp_next ? p.exp / p.exp_next : 0, "--accent")}<span class="num">${fmt(p.exp)}/${fmt(p.exp_next)}</span></span>
       <span>공격력 <b class="num">${fmt(p.attack)}</b></span><span>골드 <b class="num">${fmt(p.gold)}</b></span>${p.points ? `<span>미분배 포인트 <b>${p.points}</b></span>` : ""}
     </div>` : "";
-  const zones = w.zones.map((z) => z.kind === "village" ? villageCard(z, w, now) : z.kind === "field" ? fieldCard(z, w, now) : genericCard(z, w, now)).join("");
+  const zones = moodSection(w, now) + w.zones.filter((z) => z.kind === "rumors").map((z) => rumorCard(z, w, now)).join("") +
+    w.zones.filter((z) => z.kind !== "rumors").map((z) => z.kind === "village" ? villageCard(z, w, now) : z.kind === "field" ? fieldCard(z, w, now) : genericCard(z, w, now)).join("");
   return `<section class="world">
     <div class="world-head"><h2>${esc(w.name)}</h2><span class="id">${esc(w.id)}</span>${statusPill}
       <div class="info">
@@ -370,9 +507,15 @@ const EVENT_TEXT = {
   "player.level_up": (d) => `플레이어 레벨 업 → Lv.${d.level}`,
   "player.died": () => "플레이어 쓰러짐",
   "chest.opened": (d) => `보물상자 열림 (${d.opened}/${d.total})`,
-  "npc.talk": (d, n) => `${n(d)} 대화 시작`,
+  "npc.talk": (d, n) => `${d.npc_name || n(d)} 대화 시작`,
   "npc.affinity": (d, n) => `${n(d)} 호감도 ${d.delta > 0 ? "+" : ""}${d.delta} → ${d.affinity}`,
   "quest.stage": (d) => `퀘스트 → ${d.label || d.stage}`,
+  "rumor.born": (d) => `소문 생김: ${RUMOR_TYPE[d.rumor_type] || d.rumor_type} · ${d.subject && d.subject !== "unknown" ? d.subject : "누군가"} @ ${d.place || ""}${d.found_body ? " (시신 발견)" : ` · 목격 ${d.witnesses}명`}`,
+  "rumor.arrived": (d) => `소문 도착: ${RUMOR_TYPE[d.rumor_type] || d.rumor_type}(${d.subject || "누군가"}) → ${String(d.zone || "").replace("village.", "")} · ${Math.round(d.delay || 0)}초 만에`,
+  "npc.died": (d) => `주민 사망: ${d.npc_name}${d.by_player ? " (플레이어)" : d.by_monster ? " (괴물)" : ""}`,
+  "npc.newcomer": (d) => `새 이주민: ${d.npc_name}`,
+  "village.visited": (d) => `마을 첫 방문 (${d.visited}/5)`,
+  "pk.kill": (d) => `${d.killer} → ${d.victim} 처치${d.victim_flagged ? "" : " (무고한 상대)"}`,
   "protocol.invalid": (d) => `잘못된 메시지 (${d.reason || ""})`,
   "protocol.unknown_type": (d) => `알 수 없는 메시지 종류: ${d.type}`,
   "protocol.version": (d) => `프로토콜 버전 불일치 (받음 ${d.got}, 기대 ${d.expected})`,
@@ -410,6 +553,12 @@ function render() {
        월드는 <code>tcp://127.0.0.1:7770</code>으로 줄 단위 JSON을 보냅니다.</div>`;
   for (const d of document.querySelectorAll("details[data-key]"))
     d.addEventListener("toggle", () => (d.open ? openDetails.add(d.dataset.key) : openDetails.delete(d.dataset.key)));
+  for (const b of document.querySelectorAll("#moodSeg button"))
+    b.addEventListener("click", () => {
+      moodMetric = b.dataset.metric;
+      try { localStorage.setItem("monitor-mood-metric", moodMetric); } catch (e) {}
+      render();
+    });
 
   const tr = state.traffic;
   $("traffic").textContent = `${fmt(tr.msgs_per_sec, 1)} msg/s · ${fmt(tr.bytes_per_sec / 1024, 1)} KB/s · 누적 ${fmt(tr.messages)}건${tr.errors ? ` · 오류 ${tr.errors}` : ""}`;
@@ -423,6 +572,7 @@ function render() {
 $("logFilter").addEventListener("change", renderLog);
 
 function receive(data) {
+  recordMood(data);
   state = data;
   lastReceive = Date.now() / 1000;
   render();

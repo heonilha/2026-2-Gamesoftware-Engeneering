@@ -52,3 +52,15 @@ bool GameContext::LoadAssets()
 	player.Reset();
 	return ok && grass.id && forest.id && noise.id;
 }
+
+bool GameContext::BuildWorld()
+{
+	bool ok = worldDef.Load("./Assets/data/world.txt");
+	ok = rumorDB.Load("./Assets/data/rumors.txt") && ok;
+	if (worldDef.villages.empty())
+		return false;
+	const FieldDef& f = rpg.Field();
+	world.BuildOverworld(r, atlas, worldDef, f.population, f.chests, layout);
+	worldReady = true;
+	return ok;
+}

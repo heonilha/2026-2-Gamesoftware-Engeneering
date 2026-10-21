@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include "FieldScene.h"
+#include "WorldScene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,9 +8,11 @@
 // bot adventurers that share the hunting field with the player.
 //
 // Rules in short:
-//  - Inside the camp safe zone, or below Lv.3, players cannot hurt each other.
-//  - PK mode (P) lets you attack anyone. Without it you may only hit back at a flagged player
-//    who attacked you (self-defense).
+//  - Inside a village (safe zone), or below Lv.3, adventurers cannot hurt each other.
+//  - Ordinary villagers can be attacked anywhere, villages included; special NPCs (authored
+//    dialogue or their own art) never. Village guards turn on whoever attacks their village.
+//  - PK mode (P) lets you attack anyone allowed above. Without it you may only hit back at
+//    someone who attacked you (self-defense).
 //  - Hitting an innocent player turns your name purple for a while; killing one costs karma,
 //    and a negative karma is a red name (chaotic) that anyone may hunt without penalty.
 //  - Dying to a player drops part of your gold (more when red, plus maybe an item).
@@ -41,7 +43,7 @@ namespace
 	struct BotSeed
 	{
 		const wchar_t* name;
-		int style;                     // 0 peaceful, 1 player killer, 2 guard (FieldScene::BotStyle)
+		int style;                     // 0 peaceful, 1 player killer, 2 guard (WorldScene::BotStyle)
 		int levelOffset;               // relative to the player
 		int minLevel;
 		float weights[ATTR_COUNT];     // how stat points are spread
@@ -60,15 +62,22 @@ namespace
 // ---------------------------------------------------------------------------
 // rules
 // ---------------------------------------------------------------------------
-bool FieldScene::InSafeZone(float x, float y) const
+bool WorldScene::InSafeZone(float x, float y) const
 {
-	return Len(x - (m_Layout.spawn.x + 0.5f), y - (m_Layout.spawn.y + 0.5f)) < SAFE_RADIUS;
+	return VillageAt(x, y) >= 0;
 }
 
-bool FieldScene::CanAttack(const Actor& a, const Actor& t) const
+bool WorldScene::CanAttack(const Actor& a, const Actor& t) const
 {
 	if (&a == &t || !Alive(a) || !Alive(t))
 		return false;
+	if (IsSpecial(t))
+		return false;                                        // story characters are never fair game
+	const bool fighting = a.foe == Index(t) && a.foeT > 0.f;
+	if (IsNpc(t))
+		return IsNpc(a) ? fighting : (a.pkMode || fighting); // villagers: anywhere, but only on purpose
+	if (IsNpc(a))
+		return fighting;                                     // a guard after whoever hurt the village
 	if (InSafeZone(a.x, a.y) || InSafeZone(t.x, t.y))
 		return false;
 	if (Prog(a).level < PK_MIN_LEVEL || Prog(t).level < PK_MIN_LEVEL)
@@ -79,7 +88,7 @@ bool FieldScene::CanAttack(const Actor& a, const Actor& t) const
 	return a.foe == Index(t) && a.foeT > 0.f && Flagged(t);
 }
 
-Color FieldScene::NameColor(const Actor& a) const
+Color WorldScene::NameColor(const Actor& a) const
 {
 	if (Red(a))
 		return C_PK_RED;
@@ -88,7 +97,7 @@ Color FieldScene::NameColor(const Actor& a) const
 	return Color(0.96f, 0.96f, 1.f, 1.f);
 }
 
-void FieldScene::TogglePkMode()
+void WorldScene::TogglePkMode()
 {
 	Actor& me = Me();
 	if (!me.pkMode && m_P.level < PK_MIN_LEVEL)
@@ -98,18 +107,19 @@ void FieldScene::TogglePkMode()
 	}
 	me.pkMode = !me.pkMode;
 	if (me.pkMode)
-		m_Toasts.Push(L"PK 모드 ON · 다른 플레이어도 공격합니다 (무고한 상대는 성향 하락)", C_PK_RED, m_Ctx.atlas.Find("icon_sword"));
+		m_Toasts.Push(L"PK 모드 ON · 다른 모험가와 주민도 공격합니다 (무고한 상대는 성향 하락)", C_PK_RED, m_Ctx.atlas.Find("icon_sword"));
 	else
 		m_Toasts.Push(L"PK 모드 OFF · 반격만 가능합니다", C_PK_GOOD);
 }
 
-void FieldScene::OnPkHit(Actor& attacker, Actor& victim)
+void WorldScene::OnPkHit(Actor& attacker, Actor& victim)
 {
 	const int ai = Index(attacker);
 	if (!Flagged(victim))
 	{
 		if (attacker.local && !Purple(attacker) && !Red(attacker))
-			m_Toasts.Push(L"무고한 플레이어를 공격했습니다 · 보라색 이름 (30초)", C_PK_PURPLE);
+			m_Toasts.Push(IsNpc(victim) ? L"무고한 주민을 공격했습니다 · 보라색 이름 (30초) · 자경단이 달려옵니다"
+				: L"무고한 플레이어를 공격했습니다 · 보라색 이름 (30초)", C_PK_PURPLE);
 		attacker.hostileT = PURPLE_TIME;
 	}
 	if (victim.local && (victim.foe != ai || victim.foeT <= 0.f))
@@ -123,7 +133,7 @@ void FieldScene::OnPkHit(Actor& attacker, Actor& victim)
 	}
 }
 
-void FieldScene::OnPkKill(Actor& killer, Actor& victim, bool victimWasFlagged)
+void WorldScene::OnPkKill(Actor& killer, Actor& victim, bool victimWasFlagged)
 {
 	PlayerProgress& kp = Prog(killer);
 	const bool victimRed = Red(victim);
@@ -159,7 +169,7 @@ void FieldScene::OnPkKill(Actor& killer, Actor& victim, bool victimWasFlagged)
 	m_Ctx.monitor.Send(e);
 }
 
-void FieldScene::DropOnDeath(Actor& victim)
+void WorldScene::DropOnDeath(Actor& victim)
 {
 	PlayerProgress& pr = Prog(victim);
 	const bool red = Red(victim);
@@ -189,13 +199,15 @@ void FieldScene::DropOnDeath(Actor& victim)
 // ---------------------------------------------------------------------------
 // bot adventurers
 // ---------------------------------------------------------------------------
-void FieldScene::SpawnBots()
+void WorldScene::SpawnBots()
 {
 	const int count = (int)(sizeof(BOT_SEEDS) / sizeof(BOT_SEEDS[0]));
 	for (int i = 0; i < count; ++i)
 	{
 		const BotSeed& s = BOT_SEEDS[i];
 		Actor a;
+		a.kind = ActorKind::Bot;
+		a.sprites = m_PlayerSprites;
 		a.seed = i;
 		a.name = s.name;
 		a.style = (BotStyle)s.style;
@@ -210,13 +222,14 @@ void FieldScene::SpawnBots()
 		a.prog.hp = (float)a.prog.Stats().maxHp;
 		a.potions = 3;
 
-		// spread around the camp edge so they set off in different directions
+		// spread around the hub's plaza so they set off in different directions
 		const float ang = (i + Rand01() * 0.5f) / count * 2.f * 3.14159265f;
-		a.x = m_Layout.spawn.x + 0.5f;
-		a.y = m_Layout.spawn.y + 1.0f;
-		for (float r = SAFE_RADIUS - 1.f; r > 0.5f; r -= 0.5f)
+		const Vec2 c = m_Layout.villages.empty() ? m_Layout.start : m_Layout.villages[0].center;
+		a.x = m_Layout.start.x;
+		a.y = m_Layout.start.y;
+		for (float r = 8.f; r > 2.5f; r -= 0.5f)
 		{
-			const float x = m_Layout.spawn.x + 0.5f + std::cos(ang) * r, y = m_Layout.spawn.y + 0.5f + std::sin(ang) * r;
+			const float x = c.x + std::cos(ang) * r, y = c.y + std::sin(ang) * r;
 			if (!m_World.Blocked(x, y, PLAYER_RADIUS))
 			{
 				a.x = x;
@@ -231,7 +244,7 @@ void FieldScene::SpawnBots()
 	}
 }
 
-void FieldScene::BotSpendPoints(Actor& a)
+void WorldScene::BotSpendPoints(Actor& a)
 {
 	const BotSeed& s = BOT_SEEDS[std::max(0, a.seed)];
 	while (a.prog.points > 0)
@@ -246,7 +259,7 @@ void FieldScene::BotSpendPoints(Actor& a)
 	}
 }
 
-int FieldScene::NearestMonsterFor(const Actor& a, float maxDist) const
+int WorldScene::NearestMonsterFor(const Actor& a, float maxDist) const
 {
 	int best = -1;
 	float bestD = maxDist;
@@ -270,7 +283,7 @@ int FieldScene::NearestMonsterFor(const Actor& a, float maxDist) const
 	return best;
 }
 
-void FieldScene::BotPickTargets(Actor& a)
+void WorldScene::BotPickTargets(Actor& a)
 {
 	const DerivedStats st = a.prog.Stats();
 	const float hpFrac = a.prog.hp / std::max(1, st.maxHp);
@@ -310,8 +323,10 @@ void FieldScene::BotPickTargets(Actor& a)
 		float bestD = a.style == BotStyle::Guard ? 10.f : 8.f;
 		for (const Actor& t : m_Actors)
 		{
-			if (!CanAttack(a, t))
+			if (std::fabs(t.x - a.x) > bestD || std::fabs(t.y - a.y) > bestD || !CanAttack(a, t))
 				continue;
+			if (IsNpc(t) && (a.style != BotStyle::Pker || InSafeZone(t.x, t.y)))
+				continue;   // a player killer waylays lone travellers, but not inside a village
 			if (a.style == BotStyle::Guard && !Flagged(t))
 				continue;
 			if (a.style == BotStyle::Pker && (Prog(t).level > a.prog.level + 1 || Rand01() > 0.12f))
@@ -372,7 +387,7 @@ void FieldScene::BotPickTargets(Actor& a)
 	a.mind = BotMind::Wander;
 }
 
-void FieldScene::UpdateBot(Actor& a, float dt)
+void WorldScene::UpdateBot(Actor& a, float dt)
 {
 	const DerivedStats st = a.prog.Stats();
 	const float hpFrac = a.prog.hp / std::max(1, st.maxHp);
@@ -422,8 +437,8 @@ void FieldScene::UpdateBot(Actor& a, float dt)
 		}
 		break;
 	case BotMind::Retreat:
-		tx = m_Layout.spawn.x + 0.5f;
-		ty = m_Layout.spawn.y + 1.0f;
+		tx = m_Layout.start.x;
+		ty = m_Layout.start.y;
 		range = 1.2f;
 		break;
 	case BotMind::Wander:

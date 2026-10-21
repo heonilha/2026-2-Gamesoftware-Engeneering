@@ -2,8 +2,8 @@
 
 #include "Context.h"
 
-// NewGame starts fresh in the village; Field and Village move the same character between the
-// village and the hunting field; Continue loads the save into the village.
+// NewGame starts fresh in the open world; Continue loads the save into it. Village and Field are
+// kept as aliases of the world (everything is one map now).
 enum class SceneId { None, Title, NewGame, Village, Field, Continue, Quit };
 
 // A game screen (title, village, hunting field). Scenes never switch themselves;

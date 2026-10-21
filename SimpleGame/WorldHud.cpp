@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include "FieldScene.h"
+#include "WorldScene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -32,8 +32,8 @@ namespace
 		{ L"행운", L"운", L"치명타 피해와 아이템 드롭률이 오릅니다", Color::Rgb(206, 150, 60) },
 	};
 
-	const int PAUSE_ROWS = 4;      // continue, village, new field, title
-	const int RESULT_BUTTONS = 3;  // keep hunting, village, title
+	const int PAUSE_ROWS = 3;      // continue, back to the hub, title
+	const int RESULT_BUTTONS = 3;  // keep exploring, back to the hub, title
 
 	// the result window's buttons share one row along its bottom edge
 	void ResultButtonRect(float px, float py, float pw, float ph, int i, float& x, float& y, float& w, float& h)
@@ -89,7 +89,7 @@ namespace
 // ---------------------------------------------------------------------------
 // windows: input
 // ---------------------------------------------------------------------------
-FieldScene::StatLayout FieldScene::ComputeStatLayout() const
+WorldScene::StatLayout WorldScene::ComputeStatLayout() const
 {
 	StatLayout L;
 	L.w = 940.f;
@@ -113,7 +113,7 @@ FieldScene::StatLayout FieldScene::ComputeStatLayout() const
 	return L;
 }
 
-void FieldScene::ApplyStats()
+void WorldScene::ApplyStats()
 {
 	int spent = 0;
 	for (int a = 0; a < ATTR_COUNT; ++a)
@@ -133,7 +133,7 @@ void FieldScene::ApplyStats()
 	Burst(Me().x, Me().y, 40.f, 20, C_GOOD, 3.f, 3.f);
 }
 
-void FieldScene::UpdateOverlay(float dt)
+void WorldScene::UpdateOverlay(float dt)
 {
 	(void)dt;
 	Input& in = m_Ctx.input;
@@ -238,16 +238,17 @@ void FieldScene::UpdateOverlay(float dt)
 		}
 		if (chosen == 0)
 			m_Overlay = Overlay::None;
-		else if (chosen == 1)
-			m_Request = SceneId::Village;
-		else if (chosen == 2)
+		else if (chosen == 1 && Alive(Me()))
 		{
-			const uint32_t next = m_Seed * 1664525u + 1013904223u;
-			Generate(next);
+			// the walk home takes a while in this world: a quick way back to the hub
+			Me().x = m_Layout.start.x;
+			Me().y = m_Layout.start.y;
+			WorldView::Follow(m_Cam, Me().x, Me().y, 0.f, true);
 			m_Overlay = Overlay::None;
-			m_Toasts.Push(L"새로운 뒷산이 생성되었습니다  (시드 " + std::to_wstring(next % 100000) + L")", Color::Rgb(130, 190, 255));
+			m_Toasts.Push(m_Def.villages.empty() ? std::wstring(L"마을로 돌아왔습니다") : m_Def.villages[0].name + L"로 돌아왔습니다",
+				Color::Rgb(130, 190, 255));
 		}
-		else if (chosen == 3)
+		else if (chosen == 2)
 			m_Request = SceneId::Title;
 		m_RowAnim += dt;
 		return;
@@ -274,7 +275,12 @@ void FieldScene::UpdateOverlay(float dt)
 		if (chosen == 0)
 			m_Overlay = Overlay::None;
 		else if (chosen == 1)
-			m_Request = SceneId::Village;
+		{
+			Me().x = m_Layout.start.x;
+			Me().y = m_Layout.start.y;
+			WorldView::Follow(m_Cam, Me().x, Me().y, 0.f, true);
+			m_Overlay = Overlay::None;
+		}
 		else if (chosen == 2)
 			m_Request = SceneId::Title;
 	}
@@ -283,7 +289,7 @@ void FieldScene::UpdateOverlay(float dt)
 // ---------------------------------------------------------------------------
 // world-space UI
 // ---------------------------------------------------------------------------
-void FieldScene::DrawWorldUi()
+void WorldScene::DrawWorldUi()
 {
 	Font& tiny = m_Ctx.tiny;
 	for (const Monster& m : m_Monsters)
@@ -321,6 +327,7 @@ void FieldScene::DrawWorldUi()
 		}
 	}
 	DrawActorTags();
+	DrawNpcBubbles();
 
 	for (const FloatText& t : m_Texts)
 	{
@@ -361,20 +368,21 @@ void FieldScene::DrawWorldUi()
 		Keycap(m_Ctx, L"SPACE", x + 6.f, y + 4.f, 1.f);
 		m_Ctx.small.Draw(label, x + kw + 16.f, TextTop(m_Ctx.small, y, 34.f), INK);
 	};
-	if (m_Overlay == Overlay::None && Me().deadT < 0.f)
+	if (m_Overlay == Overlay::None && Me().deadT < 0.f && !m_Dialogue.Active())
 	{
 		const int c = NearestChest();
+		const int npc = c < 0 ? NearestTalkable() : -1;
 		if (c >= 0)
 			prompt(m_Chests[c].x, m_Chests[c].y, L"보물상자 열기");
-		else if (NearGate())
-			prompt(m_Layout.gate.x, m_Layout.gate.y, L"마을로 돌아가기");
+		else if (npc >= 0)
+			prompt(m_Actors[npc].x, m_Actors[npc].y, L"대화하기");
 	}
 }
 
 // ---------------------------------------------------------------------------
 // HUD
 // ---------------------------------------------------------------------------
-void FieldScene::DrawHud()
+void WorldScene::DrawHud()
 {
 	Renderer* r = m_R;
 	const float W = (float)r->Width(), H = (float)r->Height();
@@ -415,6 +423,11 @@ void FieldScene::DrawHud()
 	float y = 128.f;
 	DrawPkStatus(y);
 	y += 42.f;
+	if (m_CurrentVillage >= 0)
+	{
+		DrawVillagePanel(y);
+		y += 70.f;
+	}
 	if (m_P.points > 0)
 	{
 		const float pulse = 0.6f + 0.4f * std::sin(m_Ctx.time * 5.f);
@@ -440,9 +453,9 @@ void FieldScene::DrawHud()
 	DrawQuickBar();
 	DrawBanner();
 
-	if (m_Overlay == Overlay::None)
+	if (m_Overlay == Overlay::None && !m_Dialogue.Active())
 	{
-		const std::wstring hint = L"WASD 이동   J·클릭 공격   Q 물약   P PK 모드   SPACE 상호작용   C 캐릭터   ESC 메뉴";
+		const std::wstring hint = L"WASD 이동   J·클릭 공격   Q 물약   P PK 모드   SPACE 대화·상호작용   C 캐릭터   ESC 메뉴";
 		const float hw = m_Ctx.tiny.Measure(hint) + 28.f;
 		PanelStyle pill = DarkPanel();
 		pill.radius = 13.f;
@@ -452,13 +465,15 @@ void FieldScene::DrawHud()
 	}
 
 	DrawDeath();
+	if (m_Dialogue.Active() && m_Overlay == Overlay::None)
+		m_Dialogue.Draw();
 	if (m_Overlay == Overlay::Stats)
 		DrawStatWindow();
 	else if (m_Overlay == Overlay::Pause)
 		DrawPauseMenu();
 }
 
-void FieldScene::DrawPlayerPanel()
+void WorldScene::DrawPlayerPanel()
 {
 	Renderer* r = m_R;
 	const DerivedStats st = m_P.Stats();
@@ -473,7 +488,7 @@ void FieldScene::DrawPlayerPanel()
 	frame.borderWidth = 2.f;
 	frame.shadowSize = 4.f;
 	r->DrawPanel(x + 12.f, y + 12.f, 72.f, 72.f, frame);
-	if (const Sprite* s = m_PlayerSprites.idle[0][0])
+	if (const Sprite* s = m_PlayerSprites->idle[0][0])
 	{
 		const float crop = 0.5f, sc = std::min(1.1f, 64.f / s->w);
 		r->DrawSprite(*s->tex, std::floor(x + 48.f - s->w * sc * 0.5f), y + 16.f, s->w * sc, s->h * crop * sc,
@@ -507,11 +522,16 @@ void FieldScene::DrawPlayerPanel()
 		INK, Color(0.25f, 0.14f, 0.02f, 0.9f), 1.5f);
 }
 
-void FieldScene::DrawObjectives(float top)
+void WorldScene::DrawObjectives(float top)
 {
 	struct Line { std::wstring text; std::wstring sub; bool done; bool bonus; };
 	std::vector<Line> lines;
 	const bool goalLevel = m_P.level >= m_GoalLevel;
+	int visited = 0;
+	for (unsigned char b : m_Visited)
+		visited += b;
+	lines.push_back({ L"다섯 마을 둘러보기  (" + std::to_wstring(visited) + L"/" + std::to_wstring(m_Visited.size()) + L")",
+		visited < (int)m_Visited.size() ? L"마을 사이 길은 걸어서 20초쯤 걸립니다" : L"", visited >= (int)m_Visited.size(), false });
 	lines.push_back({ L"몬스터를 사냥해 Lv." + std::to_wstring(m_GoalLevel) + L" 달성",
 		L"현재 Lv." + std::to_wstring(m_P.level), goalLevel, false });
 	lines.push_back({ L"스탯 포인트 분배하기  (C)",
@@ -568,7 +588,7 @@ void FieldScene::DrawObjectives(float top)
 	}
 }
 
-void FieldScene::DrawMinimap()
+void WorldScene::DrawMinimap()
 {
 	Renderer* r = m_R;
 	const float W = (float)r->Width();
@@ -586,7 +606,12 @@ void FieldScene::DrawMinimap()
 		r->DrawSprite(m_Ctx.dot, px - size - 1.2f, py - size - 1.2f, (size + 1.2f) * 2.f, (size + 1.2f) * 2.f, 0, 0, 1, 1, Color(0.1f, 0.08f, 0.12f, 0.85f));
 		r->DrawSprite(m_Ctx.dot, px - size, py - size, size * 2.f, size * 2.f, 0, 0, 1, 1, c);
 	};
-	dot(m_Layout.gate.x, m_Layout.gate.y, 3.5f, Color::Rgb(130, 200, 255));
+	for (size_t v = 0; v < m_Layout.villages.size(); ++v)
+	{
+		const Vec2 c = m_Layout.villages[v].center;
+		const bool here = (int)v == m_CurrentVillage;
+		dot(c.x, c.y, here ? 5.f : 4.f, m_Visited[v] ? Color::Rgb(255, 226, 150) : Color::Rgb(190, 190, 200));
+	}
 	for (const Chest& c : m_Chests)
 		dot(c.x, c.y, c.opened ? 2.2f : 3.4f, c.opened ? Color(0.6f, 0.6f, 0.6f) : GOLD);
 	for (const Monster& m : m_Monsters)
@@ -599,14 +624,14 @@ void FieldScene::DrawMinimap()
 			dot(m.x, m.y, 1.8f, Color::Rgb(240, 90, 80));
 	}
 	for (const Actor& a : m_Actors)
-		if (!a.local && Alive(a))
+		if (a.kind == ActorKind::Bot && Alive(a))
 			dot(a.x, a.y, 3.f, Flagged(a) ? NameColor(a) : Color::Rgb(150, 230, 170));
 	dot(Me().x, Me().y, 4.f, Color(1.f, 1.f, 1.f, 1.f));
-	const std::wstring label = L"뒷산 사냥터";
+	const std::wstring label = m_CurrentVillage >= 0 ? m_Def.villages[m_CurrentVillage].name : PlaceName(Me().x, Me().y);
 	m_Ctx.smallBold.Draw(label, mx + mw * 0.5f - m_Ctx.smallBold.Measure(label) * 0.5f, my + mh + 6.f, Fade(GOLD, 0.95f));
 }
 
-void FieldScene::DrawQuickBar()
+void WorldScene::DrawQuickBar()
 {
 	Renderer* r = m_R;
 	const float W = (float)r->Width(), H = (float)r->Height();
@@ -667,22 +692,22 @@ void FieldScene::DrawQuickBar()
 	r->DrawPanel(0.f, H - 6.f, W * Clamp01(m_P.exp / need), 5.f, fill);
 }
 
-void FieldScene::DrawBanner()
+void WorldScene::DrawBanner()
 {
 	Renderer* r = m_R;
 	const float W = (float)r->Width();
-	if (m_AreaTitleT < 4.5f)
+	if (m_BannerT >= 0.f && m_BannerT < 4.5f && m_BannerVillage >= 0)
 	{
-		const float a = Clamp01(m_AreaTitleT / 0.8f) * Clamp01((4.5f - m_AreaTitleT) / 1.f);
-		const float y = 150.f - (1.f - EaseOut(m_AreaTitleT / 1.2f)) * 12.f;
-		const std::wstring small = L"레벨 1";
-		const std::wstring big = L"뒷산 사냥터";
+		// arriving in a village: its name, what it is like, and how it feels today
+		const VillageDef& vd = m_Def.villages[m_BannerVillage];
+		const float a = Clamp01(m_BannerT / 0.8f) * Clamp01((4.5f - m_BannerT) / 1.f);
+		const float y = 150.f - (1.f - EaseOut(m_BannerT / 1.2f)) * 12.f;
+		const std::wstring small = L"분위기 · " + m_Rumors.MoodLabel(m_BannerVillage);
+		const std::wstring& big = vd.name;
 		m_Ctx.smallBold.Draw(small, W * 0.5f - m_Ctx.smallBold.Measure(small) * 0.5f, y - 30.f, Fade(GOLD, a));
 		TextOutlined(m_Ctx.title, big, std::floor(W * 0.5f - m_Ctx.title.Measure(big) * 0.5f), y, Fade(Color(1.f, 0.97f, 0.9f), a),
 			Fade(Color(0.1f, 0.06f, 0.1f), 0.5f * a), 2.5f);
-		const std::wstring sub = L"몬스터 " + std::to_wstring(m_Monsters.size()) + L"마리 · 보물상자 " + std::to_wstring(m_Chests.size()) +
-			L"개 · 맵 시드 " + std::to_wstring(m_Seed % 100000);
-		m_Ctx.small.Draw(sub, W * 0.5f - m_Ctx.small.Measure(sub) * 0.5f, y + 70.f, Fade(Color(1.f, 0.94f, 0.82f), a));
+		m_Ctx.small.Draw(vd.desc, W * 0.5f - m_Ctx.small.Measure(vd.desc) * 0.5f, y + 70.f, Fade(Color(1.f, 0.94f, 0.82f), a));
 	}
 	if (m_LevelBannerT >= 0.f && m_LevelBannerT < 2.8f)
 	{
@@ -708,7 +733,7 @@ void FieldScene::DrawBanner()
 	}
 }
 
-void FieldScene::DrawDeath()
+void WorldScene::DrawDeath()
 {
 	if (Me().deadT < 0.f)
 		return;
@@ -726,37 +751,75 @@ void FieldScene::DrawDeath()
 			k += L"  ·  " + std::to_wstring(me.lostGold) + L" G 분실";
 		m_Ctx.smallBold.Draw(k, W * 0.5f - m_Ctx.smallBold.Measure(k) * 0.5f, H * 0.4f + 70.f, Fade(NameColor(m_Actors[me.killer]), a));
 	}
-	const std::wstring s = L"잠시 후 캠프에서 깨어납니다";
+	const std::wstring s = L"잠시 후 가까운 마을에서 깨어납니다";
 	m_Ctx.small.Draw(s, W * 0.5f - m_Ctx.small.Measure(s) * 0.5f, H * 0.4f + (me.killer >= 0 ? 104.f : 70.f), Fade(Color(1.f, 0.85f, 0.85f), a));
 }
 
 // ---------------------------------------------------------------------------
 // PK: name tags over other players and the status pill under the player panel
 // ---------------------------------------------------------------------------
-void FieldScene::DrawActorTags()
+void WorldScene::DrawActorTags()
 {
 	Font& tiny = m_Ctx.tiny;
 	const Actor& me = Me();
+	const Sprite* sword = m_Ctx.atlas.Find("icon_sword");
 	for (const Actor& a : m_Actors)
 	{
 		if (!Alive(a) || (a.local && !Flagged(a)))
+			continue;
+		const float dx = a.x - me.x, dy = a.y - me.y;
+		if (std::fabs(dx) > 20.f || std::fabs(dy) > 20.f)
 			continue;
 		float sx, sy;
 		ToScreen(a.x, a.y, sx, sy);
 		if (sx < -100.f || sy < -100.f || sx > m_R->Width() + 100.f || sy > m_R->Height() + 200.f)
 			continue;
+		const float top = sy - 104.f;
+		const int self = Index(a);
+		const bool fighting = (a.foe == 0 && a.foeT > 0.f) || (me.foe == self && me.foeT > 0.f);
+		const float maxHp = (float)std::max(1, a.prog.Stats().maxHp);
+
+		if (IsNpc(a))
+		{
+			// villagers: name when you are close, health when hurt
+			const Npc& n = m_Npcs[a.npc];
+			const float d = std::hypot(dx, dy);
+			if (d > 7.f && !fighting && a.prog.hp >= maxHp)
+				continue;
+			const float alpha = Clamp01((7.5f - d) / 2.f) * (n.bubbleT > 0.f ? 0.f : 1.f);
+			const SpeakerInfo* sp = n.special ? FindSpeaker(n.id) : nullptr;
+			const Color base = sp ? Lighten(sp->plate, 0.45f) : Lighten(RoleColor(n.role), 0.55f);
+			if (alpha > 0.f)
+			{
+				const float tw = tiny.Measure(a.name);
+				TextOutlined(tiny, a.name, std::floor(sx - tw * 0.5f), std::floor(top - 22.f), Fade(base, alpha),
+					Fade(Color(0.08f, 0.06f, 0.1f), 0.9f * alpha), 1.5f);
+				if (sword && me.pkMode && CanAttack(me, a))
+				{
+					const float sc = 16.f / std::max(sword->w, sword->h);
+					m_Ctx.atlas.Draw(m_R, sword, std::floor(sx - tw * 0.5f - 11.f), std::floor(top - 11.f) + (sword->ay - sword->h * 0.5f) * sc,
+						Color(1.f, 0.55f, 0.5f, alpha), false, sc);
+				}
+			}
+			if (fighting || a.prog.hp < maxHp)
+			{
+				const float w = 48.f;
+				const bool guard = n.role == NpcRole::Guard;
+				Bar(m_R, std::floor(sx - w * 0.5f), std::floor(top), w, 6.f, a.prog.hp / maxHp,
+					guard ? Color::Rgb(120, 150, 230) : Color::Rgb(240, 200, 120), guard ? Color::Rgb(60, 80, 160) : Color::Rgb(190, 130, 60),
+					1.f, a.hpTrail);
+			}
+			continue;
+		}
+
 		const Color c = NameColor(a);
 		const std::wstring label = a.local ? a.name : L"Lv." + std::to_wstring(a.prog.level) + L" " + a.name;
 		const float tw = tiny.Measure(label);
-		const float top = sy - 104.f;
 		TextOutlined(tiny, label, std::floor(sx - tw * 0.5f), std::floor(top - 22.f), c, Color(0.08f, 0.06f, 0.1f, 0.9f), 1.5f);
 		if (a.local)
 			continue;
 
 		// health bar while hurt or while fighting us
-		const int self = Index(a);
-		const bool fighting = (a.foe == 0 && a.foeT > 0.f) || (me.foe == self && me.foeT > 0.f);
-		const float maxHp = (float)std::max(1, a.prog.Stats().maxHp);
 		if (fighting || a.prog.hp < maxHp)
 		{
 			const float w = 54.f;
@@ -764,7 +827,6 @@ void FieldScene::DrawActorTags()
 				Red(a) ? C_HP_TOP : Color::Rgb(120, 210, 120), Red(a) ? C_HP_BOTTOM : Color::Rgb(56, 150, 70), 1.f, a.hpTrail);
 		}
 		// sword mark when this player can be attacked right now
-		const Sprite* sword = m_Ctx.atlas.Find("icon_sword");
 		if (sword && CanAttack(me, a))
 		{
 			const float sc = 18.f / std::max(sword->w, sword->h);
@@ -774,13 +836,101 @@ void FieldScene::DrawActorTags()
 	}
 }
 
-void FieldScene::DrawPkStatus(float y)
+// Speech bubbles: chatter, screams, and gossip you can overhear when you stand close enough.
+void WorldScene::DrawNpcBubbles()
+{
+	Font& tiny = m_Ctx.tiny;
+	const Actor& me = Me();
+	for (const Npc& n : m_Npcs)
+	{
+		if (n.bubbleT <= 0.f || n.bubble.empty())
+			continue;
+		const Actor& a = m_Actors[n.actor];
+		if (!Alive(a))
+			continue;
+		const float dx = a.x - me.x, dy = a.y - me.y;
+		if (std::fabs(dx) > 18.f || std::fabs(dy) > 18.f)
+			continue;
+		float sx, sy;
+		ToScreen(a.x, a.y, sx, sy);
+		if (sx < -150.f || sy < -50.f || sx > m_R->Width() + 150.f || sy > m_R->Height() + 200.f)
+			continue;
+		const float d = std::hypot(dx, dy);
+		const bool overheard = d < 6.5f;
+		// rumors are whispered: from afar you only see that something is being passed on
+		std::wstring text = n.bubble;
+		if (n.bubbleRumor && !overheard)
+			text = L"…수군수군…";
+		else if (!n.bubbleRumor && d > 12.f)
+			text = L"…";
+		const std::vector<std::wstring> lines = tiny.Wrap(text, 250.f);
+		const int count = std::min(3, (int)lines.size());
+		float w = 0.f;
+		for (int i = 0; i < count; ++i)
+			w = std::max(w, tiny.Measure(lines[i]));
+		w += 22.f;
+		const float lh = tiny.LineHeight();
+		const float h = lh * count + 14.f;
+		const float a01 = Clamp01(n.bubbleT / 0.3f);
+		const float x = std::floor(sx - w * 0.5f), y = std::floor(sy - 128.f - h);
+		PanelStyle st;
+		st.radius = 10.f;
+		const bool hot = n.bubbleRumor && overheard;
+		st.fillTop = hot ? Color(1.f, 0.97f, 0.9f, 0.96f) : Color(1.f, 1.f, 1.f, 0.92f);
+		st.fillBottom = hot ? Color(0.98f, 0.92f, 0.82f, 0.96f) : Color(0.94f, 0.94f, 0.97f, 0.92f);
+		st.border = n.bubbleAboutPlayer && hot ? Color::Rgb(206, 128, 255) : Color(0.3f, 0.25f, 0.3f, 0.5f);
+		st.borderWidth = n.bubbleAboutPlayer && hot ? 2.f : 1.f;
+		st.shadowSize = 4.f;
+		st.shadowOffsetY = 2.f;
+		m_R->DrawPanel(x, y, w, h, st, a01);
+		// little tail toward the speaker
+		m_R->DrawRect(std::floor(sx - 3.f), y + h - 1.f, 6.f, 6.f, Color(st.fillBottom.r, st.fillBottom.g, st.fillBottom.b, st.fillBottom.a * a01));
+		for (int i = 0; i < count; ++i)
+			tiny.Draw(lines[i], x + 11.f, y + 7.f + lh * i, Fade(Color::Rgb(52, 40, 52), a01));
+	}
+}
+
+// Where you are, and how this village feels today (and about you).
+void WorldScene::DrawVillagePanel(float y)
+{
+	const int v = m_CurrentVillage;
+	const VillageMood& m = m_Rumors.Mood(v);
+	const float x = 20.f, w = 380.f, h = 60.f;
+	m_R->DrawPanel(x, y, w, h, DarkPanel());
+	const std::wstring name = m_Def.villages[v].name;
+	const std::wstring mood = m_Rumors.MoodLabel(v);
+	const std::string key = m_Rumors.MoodKey(v);
+	const Color moodColor = key == "fear" ? Color::Rgb(255, 100, 96) : key == "uneasy" ? Color::Rgb(255, 180, 110)
+		: key == "lively" ? Color::Rgb(150, 230, 140) : Color::Rgb(170, 210, 255);
+	m_Ctx.smallBold.Draw(name, x + 14.f, y + 6.f, INK);
+	const float nx = x + 22.f + m_Ctx.smallBold.Measure(name);
+	m_Ctx.small.Draw(L"· " + mood, nx, y + 6.f, moodColor);
+	const std::wstring rep = m.trust >= 65.f ? L"평판 좋음" : m.trust >= 40.f ? L"평판 보통" : m.trust >= 22.f ? L"경계함" : L"적대적";
+	m_Ctx.small.Draw(rep, x + w - 14.f - m_Ctx.small.Measure(rep), y + 6.f,
+		m.trust >= 40.f ? Color(0.85f, 0.85f, 0.9f) : Color::Rgb(255, 150, 130));
+	struct Meter { const wchar_t* label; float value; Color top, bottom; };
+	const Meter meters[4] = {
+		{ L"안전", m.safety, Color::Rgb(130, 200, 255), Color::Rgb(70, 130, 200) },
+		{ L"활기", m.cheer, Color::Rgb(255, 214, 120), Color::Rgb(220, 150, 60) },
+		{ L"평판", m.trust, Color::Rgb(150, 230, 150), Color::Rgb(70, 160, 90) },
+		{ L"소문", std::min(100.f, m.buzz), Color::Rgb(210, 160, 255), Color::Rgb(140, 90, 200) },
+	};
+	const float cw = (w - 28.f) / 4.f;
+	for (int i = 0; i < 4; ++i)
+	{
+		const float mx = x + 14.f + i * cw;
+		m_Ctx.tiny.Draw(meters[i].label, mx, y + 34.f, Color(0.75f, 0.75f, 0.8f));
+		Bar(m_R, mx + 30.f, y + 38.f, cw - 38.f, 8.f, Clamp01(meters[i].value / 100.f), meters[i].top, meters[i].bottom);
+	}
+}
+
+void WorldScene::DrawPkStatus(float y)
 {
 	Renderer* r = m_R;
 	const Actor& me = Me();
 	const bool safe = me.inSafe;
 	const std::wstring mode = me.pkMode ? L"PK ON" : L"PK OFF";
-	const std::wstring zone = safe ? L"안전 지대" : L"PK 가능 지역";
+	const std::wstring zone = safe ? L"마을 · 모험가끼리 휴전" : L"PK 가능 지역";
 	const std::wstring karma = L"성향 " + std::to_wstring(m_P.karma);
 	Font& f = m_Ctx.smallBold;
 	const float w = 28.f + f.Measure(mode) + 18.f + m_Ctx.small.Measure(zone) + 18.f + m_Ctx.small.Measure(karma) + 44.f;
@@ -802,7 +952,7 @@ void FieldScene::DrawPkStatus(float y)
 // ---------------------------------------------------------------------------
 // windows
 // ---------------------------------------------------------------------------
-void FieldScene::DrawStatWindow()
+void WorldScene::DrawStatWindow()
 {
 	Renderer* r = m_R;
 	const float in = EaseOut(m_OverlayT / 0.25f);
@@ -980,18 +1130,18 @@ void FieldScene::DrawStatWindow()
 	}
 }
 
-void FieldScene::DrawPauseMenu()
+void WorldScene::DrawPauseMenu()
 {
 	Renderer* r = m_R;
 	const float W = (float)r->Width(), H = (float)r->Height();
 	const float in = EaseOut(m_OverlayT / 0.2f);
 	Dim(r, 0.55f * in);
-	const float pw = 440.f, ph = 394.f;
+	const float pw = 440.f, ph = 330.f;
 	const float px = std::floor((W - pw) * 0.5f), py = std::floor(H * 0.5f - 150.f);
 	r->DrawPanel(px, py, pw, ph, WindowPanel(), in);
 	const std::wstring title = L"일시 정지";
 	m_Ctx.title.Draw(title, W * 0.5f - m_Ctx.title.Measure(title) * 0.5f, py + 20.f, Fade(INK, in));
-	const wchar_t* labels[PAUSE_ROWS] = { L"계속하기", L"마을로 돌아가기", L"새로운 뒷산에서 다시 사냥", L"타이틀로 돌아가기" };
+	const wchar_t* labels[PAUSE_ROWS] = { L"계속하기", L"햇살마을로 귀환", L"타이틀로 돌아가기" };
 	const float top = H * 0.5f - 60.f;
 	for (int i = 0; i < PAUSE_ROWS; ++i)
 	{
@@ -999,11 +1149,11 @@ void FieldScene::DrawPauseMenu()
 		MenuRect(r, i, top, x, y, w, h);
 		Button(m_Ctx, labels[i], x, y, w, h, m_MenuRow == i, in);
 	}
-	const std::wstring note = L"맵 시드 " + std::to_wstring(m_Seed % 100000) + L"  ·  캐릭터 성장은 유지됩니다";
+	const std::wstring note = L"다섯 마을 · 주민 " + std::to_wstring(m_Npcs.size()) + L"명  ·  캐릭터 성장은 유지됩니다";
 	m_Ctx.tiny.Draw(note, W * 0.5f - m_Ctx.tiny.Measure(note) * 0.5f, py + ph - 30.f, Fade(Color(0.65f, 0.65f, 0.7f), in));
 }
 
-void FieldScene::DrawResult()
+void WorldScene::DrawResult()
 {
 	Renderer* r = m_R;
 	const float W = (float)r->Width(), H = (float)r->Height();
@@ -1102,7 +1252,7 @@ void FieldScene::DrawResult()
 	if (m_OverlayT > 0.9f)
 	{
 		const float a = Clamp01((m_OverlayT - 0.9f) / 0.3f);
-		const wchar_t* labels[RESULT_BUTTONS] = { L"계속 사냥하기", L"마을로 돌아가기", L"타이틀로" };
+		const wchar_t* labels[RESULT_BUTTONS] = { L"계속 탐험하기", L"햇살마을로 귀환", L"타이틀로" };
 		for (int i = 0; i < RESULT_BUTTONS; ++i)
 		{
 			float bx, by, bw, bh;

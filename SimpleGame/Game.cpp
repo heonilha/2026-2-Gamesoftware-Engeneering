@@ -6,12 +6,11 @@
 #include <direct.h>
 #include <iostream>
 
-#include "FieldScene.h"
 #include "SaveData.h"
 #include "TextUtil.h"
 #include "TitleScene.h"
-#include "VillageScene.h"
 #include "Ui.h"
+#include "WorldScene.h"
 
 Game::Game(Renderer* renderer)
 {
@@ -23,26 +22,24 @@ Game::Game(Renderer* renderer)
 		OnAssetsReady();
 }
 
-Game::~Game() = default;
+Game::~Game()
+{
+	if (m_Ctx.worldReady)
+		m_Ctx.world.Release(m_Ctx.r);
+}
 
 void Game::OnWindowClose()
 {
 	SaveProgress();
 }
 
-bool Game::InField() const
-{
-	return dynamic_cast<FieldScene*>(m_Scene.get()) != nullptr;
-}
-
 bool Game::InPlay() const
 {
-	return InField() || dynamic_cast<VillageScene*>(m_Scene.get()) != nullptr;
+	return dynamic_cast<WorldScene*>(m_Scene.get()) != nullptr;
 }
 
-// One continuous run: "new game" starts at the village bus stop, and the village's mountain gate
-// leads into the hunting field with the same character. The save is written in both, and
-// "continue" loads it back into the village at the mountain gate.
+// One continuous open world: "new game" starts in front of the hub's village hall, "continue"
+// loads the saved character there. The save is written on the way out and every 30 seconds.
 void Game::SaveProgress()
 {
 	if (!m_SaveEnabled || !m_Ready || !InPlay())
@@ -107,16 +104,17 @@ void Game::OnAssetsReady()
 {
 	if (!m_Ctx.LoadAssets())
 		std::cout << "Some assets failed to load. Run from the SimpleGame folder (Assets/, Shaders/).\n";
+	if (!m_Ctx.BuildWorld())
+		std::cout << "World data failed to load (Assets/data/world.txt, rumors.txt)." << std::endl;
 	m_Ready = true;
 }
 
 void Game::StartFirstScene()
 {
+	// --scene 10 is the title, every other number a scripted moment in the world
 	SceneId first = SceneId::Title;
-	if (m_DebugScene >= 0 && m_DebugScene < 10)
-		first = SceneId::Village;
-	else if (m_DebugScene >= 11)
-		first = SceneId::Field;
+	if (m_DebugScene >= 0 && m_DebugScene != 10)
+		first = SceneId::NewGame;
 	m_Scene = CreateScene(first);
 	JsonWriter e = m_Ctx.monitor.BeginEvent("scene.enter");
 	e.Field("scene", m_Scene->MonitorName());
@@ -124,10 +122,8 @@ void Game::StartFirstScene()
 	if (m_DebugScene >= 0)
 	{
 		m_FadeIn = 0.f;
-		if (first == SceneId::Village)
+		if (first != SceneId::Title)
 			m_Scene->SetupDebug(m_DebugScene);
-		else if (first == SceneId::Field)
-			m_Scene->SetupDebug(m_DebugScene - 10);
 	}
 }
 
@@ -137,15 +133,14 @@ std::unique_ptr<Scene> Game::CreateScene(SceneId id)
 	{
 	case SceneId::NewGame:
 		m_Ctx.player.Reset();
-		return std::make_unique<VillageScene>(m_Ctx, false);
+		return std::make_unique<WorldScene>(m_Ctx, true);
 	case SceneId::Continue:
 		if (!SaveData::Load(m_Ctx.player))
 			m_Ctx.player.Reset();
-		return std::make_unique<VillageScene>(m_Ctx, true);
+		return std::make_unique<WorldScene>(m_Ctx, false);
 	case SceneId::Village:
-		return std::make_unique<VillageScene>(m_Ctx, true);
 	case SceneId::Field:
-		return std::make_unique<FieldScene>(m_Ctx, NextSeed());
+		return std::make_unique<WorldScene>(m_Ctx, false);
 	default:
 		return std::make_unique<TitleScene>(m_Ctx, NextSeed());
 	}

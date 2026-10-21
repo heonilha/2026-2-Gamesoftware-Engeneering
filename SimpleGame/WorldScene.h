@@ -6,38 +6,47 @@
 #include <string>
 #include <vector>
 
+#include "DialogueView.h"
+#include "Rumor.h"
 #include "Scene.h"
 #include "Ui.h"
 #include "World.h"
+#include "WorldData.h"
 #include "WorldView.h"
 
-// Level 1 "뒷산 사냥터": a randomly generated, fully reachable field where the player hunts
-// monsters for experience, picks up drops, levels up and spends stat points.
-// Logic lives in FieldScene.cpp, HUD and windows in FieldHud.cpp.
-class FieldScene : public Scene
+// The open world: five villages joined by roads, monsters roaming the wilds between them.
+// The player, bot adventurers and every villager are Actors that share movement and combat;
+// villagers carry rumors (Rumor.h) from mouth to mouth and from village to village.
+// Design: docs/world_design.md.
+//   WorldScene.cpp  setup, update loop, combat, monsters, drops, effects, world rendering
+//   WorldPk.cpp     PK rules (players and villagers), bot adventurers
+//   WorldNpc.cpp    villagers: daily routine, chatter and gossip, fear, guards, carriers, talking, rumors
+//   WorldHud.cpp    HUD, labels, minimap, windows
+class WorldScene : public Scene
 {
 public:
-	FieldScene(GameContext& ctx, uint32_t seed);
-	~FieldScene() override;
+	WorldScene(GameContext& ctx, bool newGame);
+	~WorldScene() override;
 
 	void Update(float dt) override;
 	void Render() override;
 	void SetupDebug(int scene) override;
-	const char* MonitorName() const override { return "field"; }
+	const char* MonitorName() const override { return "world"; }
 	void ReportZones(JsonWriter& w) const override;
 
 private:
-	// shared by the simulation (FieldScene.cpp) and the PK/bot code (FieldPk.cpp)
+	// shared by WorldScene.cpp, WorldPk.cpp and WorldNpc.cpp
 	static constexpr float TILE_PX = 45.25f;        // one world unit on the unsquashed ground plane (px)
 	static constexpr float SCREEN_SPEED = 150.f;
 	static constexpr float PLAYER_RADIUS = 0.3f;
 	static constexpr float ATTACK_RANGE = 1.65f;
 	static constexpr float ATTACK_COS = 0.2f;        // ~78 degrees to each side
-	static constexpr float SAFE_RADIUS = 5.5f;       // camp safe zone around the spawn (tiles)
-	static constexpr int PK_MIN_LEVEL = 3;           // newcomers can neither attack nor be attacked
+	static constexpr int PK_MIN_LEVEL = 3;           // newcomers can neither attack nor be attacked by players
+	static constexpr float TALK_RANGE = 1.8f;
 
 	enum class MState { Idle, Wander, Chase, Windup, Attack, Recover, Stunned, Return, Dying, Dead };
 	enum class Overlay { None, Stats, Pause, Result };
+	enum class ActorKind { Player, Bot, Npc };
 
 	struct MonsterFrames
 	{
@@ -48,6 +57,7 @@ private:
 	{
 		const MonsterDef* def = nullptr;
 		const MonsterFrames* frames = nullptr;
+		int pool = -1;                     // respawn spot pool (OverworldLayout::spawnPools)
 		float x = 0.f, y = 0.f, homeX = 0.f, homeY = 0.f;
 		float hp = 1.f;
 		MState state = MState::Idle;
@@ -76,16 +86,19 @@ private:
 	enum class BotStyle { Peaceful, Pker, Guard };
 	enum class BotMind { Hunt, Engage, Retreat, Wander };
 
-	// A player character: the local player (m_Actors[0]) or a bot adventurer. Both run the same
-	// combat code; only the controller differs (keyboard/mouse vs. UpdateBot).
+	// Anyone with a body and a health bar: the local player (m_Actors[0]), bot adventurers and
+	// villagers. They all run the same movement and combat code; only the controller differs.
 	struct Actor
 	{
+		ActorKind kind = ActorKind::Bot;
 		bool local = false;
 		std::wstring name;
-		PlayerProgress prog;               // bots only; the local player uses the shared m_P
+		PlayerProgress prog;               // stats and health of bots and villagers; the player uses m_P
+		const CharacterSprites* sprites = nullptr;
 		Color tint = Color(1.f, 1.f, 1.f, 1.f);
-		bool pkMode = false;               // may attack innocent players
-		float hostileT = 0.f;              // > 0: purple name after attacking an innocent player
+		int npc = -1;                      // index into m_Npcs for villagers
+		bool pkMode = false;               // may attack innocent players and villagers
+		float hostileT = 0.f;              // > 0: purple name after attacking an innocent
 		int foe = -1;                      // actor this one is fighting (self-defense / chosen victim)
 		float foeT = 0.f;
 		int killer = -1;                   // actor that landed the last blow, -1 for monsters
@@ -93,7 +106,7 @@ private:
 
 		// bot brain
 		BotStyle style = BotStyle::Peaceful;
-		int seed = -1;                     // bot template (name, build) in FieldPk.cpp
+		int seed = -1;                     // bot template (name, build) in WorldPk.cpp
 		BotMind mind = BotMind::Wander;
 		int monTarget = -1;
 		int ignoreMon = -1;
@@ -121,6 +134,66 @@ private:
 		float calmT = 0.f;                 // time since last damage (regen)
 		float deadT = -1.f;
 		float hpTrail = 1.f;
+	};
+
+	enum class NpcRole { Farmer, Fisher, Merchant, Woodcutter, Elder, Kid, Guard, Youth, Carrier, Special };
+	enum class NpcTask { Idle, Walk, Chat, Talk, Flee, Defend, Travel };
+
+	// The villager side of an Actor: who they are, where they live, what they are doing.
+	struct Npc
+	{
+		int actor = -1;
+		int village = -1;                  // home village
+		std::string id;                    // special NPC id ("elder"...) or "<village>.<n>"
+		std::string look;                  // sprite set
+		NpcRole role = NpcRole::Youth;
+		bool special = false;              // authored dialogue / own art: never attackable
+		bool female = false;
+		Vec2 home;                         // doorstep
+		Vec2 post;                         // special NPCs: where they stay
+		Facing postFacing = Facing::Down;
+		bool stationary = false;           // special NPCs that never leave their post
+
+		NpcTask task = NpcTask::Idle;
+		float taskT = 0.f;                 // idle: time left; walking: give-up timer
+		float linger = 0.f;                // how long to stay once the walk is done
+		std::vector<Vec2> path;
+		int pathIdx = 0;
+		Vec2 goal;
+		float stuckT = 0.f;
+		int chatWith = -1;                 // npc index
+		float chatCd = 0.f;
+		float bubbleT = -1.f;              // speech bubble while chatting / reacting
+		std::wstring bubble;
+		bool bubbleRumor = false;          // the bubble is a rumor (shown in full when overheard)
+		bool bubbleAboutPlayer = false;
+		float fearT = 0.f;
+		float fearX = 0.f, fearY = 0.f;
+		// carriers
+		int destVillage = -1;
+		float stayT = 0.f;
+		bool away = false;
+		// life
+		float respawnT = -1.f;
+		int generation = 0;
+		int lastAttacker = -1;
+		float assaultCd = 0.f;
+		int askedRumor = -1;               // last rumor about the player they asked the player about
+		// relationship with the player (special NPCs)
+		int affinity = 0;
+		bool greeted = false;
+		std::string tone;
+		std::vector<std::wstring> memories;
+		int barkIndex = 0;
+	};
+
+	// An unwitnessed killing: found later by whoever walks past.
+	struct Corpse
+	{
+		RumorFact fact;
+		float x = 0.f, y = 0.f;
+		float age = 0.f;
+		bool found = false;
 	};
 
 	struct Drop
@@ -179,22 +252,26 @@ private:
 		float closeX, closeY, closeSize;
 	};
 
-	// ---- setup (FieldScene.cpp)
-	void Generate(uint32_t seed);
+	// ---- setup (WorldScene.cpp)
 	void SpawnMonster(Monster& m, bool fadeIn);
+	void RespawnMonster(Monster& m);
 	void SpawnBots();
 	const MonsterFrames* FramesFor(const std::string& sprite);
+	const CharacterSprites* SpritesFor(const std::string& id);
 	float Rand01();
 
-	// ---- actors (FieldScene.cpp)
+	// ---- actors (WorldScene.cpp)
 	Actor& Me() { return m_Actors[0]; }
 	const Actor& Me() const { return m_Actors[0]; }
 	PlayerProgress& Prog(Actor& a) { return a.local ? m_P : a.prog; }
 	const PlayerProgress& Prog(const Actor& a) const { return a.local ? m_P : a.prog; }
 	int Index(const Actor& a) const { return (int)(&a - m_Actors.data()); }
 	static bool Alive(const Actor& a) { return a.deadT < 0.f; }
+	bool IsNpc(const Actor& a) const { return a.kind == ActorKind::Npc; }
+	bool IsSpecial(const Actor& a) const { return a.npc >= 0 && m_Npcs[a.npc].special; }
+	Vec2 RespawnPoint(float x, float y) const;
 
-	// ---- simulation (FieldScene.cpp)
+	// ---- simulation (WorldScene.cpp)
 	void UpdateWorld(float dt);
 	void UpdateActor(Actor& a, float dt);
 	void UpdateLocal(Actor& a, float dt);
@@ -209,7 +286,7 @@ private:
 	void DamageActor(Actor& t, float amount, float fromX, float fromY, int attacker, bool crit = false);
 	void KillActor(Actor& t, int killer);
 
-	// ---- PK rules (FieldPk.cpp)
+	// ---- PK rules (WorldPk.cpp)
 	bool InSafeZone(float x, float y) const;
 	bool Purple(const Actor& a) const { return a.hostileT > 0.f; }
 	bool Red(const Actor& a) const { return Prog(a).karma < 0; }
@@ -221,13 +298,41 @@ private:
 	void TogglePkMode();
 	Color NameColor(const Actor& a) const;
 
-	// ---- bot adventurers (FieldPk.cpp)
+	// ---- bot adventurers (WorldPk.cpp)
 	void UpdateBot(Actor& a, float dt);
 	void BotSpendPoints(Actor& a);
 	void BotPickTargets(Actor& a);
 	int NearestMonsterFor(const Actor& a, float maxDist) const;
 
-	// ---- items, experience & feedback (FieldScene.cpp)
+	// ---- villagers (WorldNpc.cpp)
+	void SpawnVillagers();
+	int AddNpc(int village, const std::string& look, NpcRole role, const std::wstring& name, const std::string& id, bool special);
+	void SetupNpcStats(Actor& a, NpcRole role);
+	std::wstring VillagerName(NpcRole role, bool female);
+	void UpdateNpc(Actor& a, float dt);
+	void NpcPickTask(Npc& n, Actor& a);
+	bool NpcGo(Npc& n, const Actor& a, Vec2 goal, bool viaPlaza);
+	bool NpcFollow(Npc& n, Actor& a, float dt, float speed);   // true when the path is done
+	void NpcFace(Actor& a, float x, float y);
+	void NpcSay(Npc& n, const std::wstring& text, float time, bool rumor, bool aboutPlayer);
+	void NpcSocial(float dt);
+	void NpcRespawn(Actor& a, Npc& n);
+	void OnNpcHurt(Actor& victim, int attacker);
+	void AlertGuards(int village, int attacker, float x, float y);
+	void ReportFact(RumorFact fact, float x, float y, int victimActor, bool corpse, float range);
+	void UpdateRumors(float dt);
+	int VillageAt(float x, float y) const;     // -1 out in the wilds
+	int NearestVillage(float x, float y) const;
+	std::wstring PlaceName(float x, float y) const;
+	int NearestTalkable() const;
+	void TalkTo(int actor);
+	void OnDialogueShow(const DialogueNode& node);
+	void OnDialogueChoose(const DialogueChoice& c);
+	void UpdateVillageVisit(float dt);
+	Color RoleColor(NpcRole role) const;
+	std::wstring RoleLabel(NpcRole role) const;
+
+	// ---- items, experience & feedback (WorldScene.cpp)
 	void UpdateDrops(float dt);
 	void Collect(const Drop& d);
 	void SpawnDrops(const std::vector<DropEntry>& table, float x, float y, float bonus);
@@ -239,18 +344,19 @@ private:
 	void Burst(float x, float y, float z, int count, const Color& color, float speed, float size);
 	void AddText(const std::wstring& text, float x, float y, float z, const Color& color, int style);
 	int NearestChest() const;
-	bool NearGate() const;
 
-	// ---- windows (FieldHud.cpp)
+	// ---- windows (WorldHud.cpp)
 	void UpdateOverlay(float dt);
 	StatLayout ComputeStatLayout() const;
 	void ApplyStats();
 
-	// ---- rendering (FieldScene.cpp / FieldHud.cpp)
+	// ---- rendering (WorldScene.cpp / WorldHud.cpp)
 	void DrawMonster(const Monster& m, float sx, float sy);
 	void DrawActor(const Actor& a, float sx, float sy);
 	void DrawActorTags();
+	void DrawNpcBubbles();
 	void DrawPkStatus(float y);
+	void DrawVillagePanel(float y);
 	void DrawGroundEffects();
 	void DrawTopEffects();
 	void DrawWorldUi();
@@ -268,26 +374,42 @@ private:
 
 	Renderer* m_R;
 	PlayerProgress& m_P;
-	World m_World;
-	FieldLayout m_Layout;
+	World& m_World;
+	const OverworldLayout& m_Layout;
+	const WorldDef& m_Def;
 	Camera m_Cam;
 	std::mt19937 m_Rng;
-	uint32_t m_Seed = 0;
 
 	std::map<std::string, MonsterFrames> m_Frames;
+	std::map<std::string, CharacterSprites> m_CharSprites;
 	const Sprite* m_Shadow = nullptr;
 	const Sprite* m_Gem = nullptr;
 	const Sprite* m_ChestOpen = nullptr;
-	CharacterSprites m_PlayerSprites;
+	const Sprite* m_ChestClosed = nullptr;
+	const CharacterSprites* m_PlayerSprites = nullptr;
 
-	std::vector<Actor> m_Actors;       // [0] is the local player, the rest are bots
+	std::vector<Actor> m_Actors;       // [0] local player, then bots, then villagers
+	std::vector<Npc> m_Npcs;
 	std::vector<Monster> m_Monsters;
 	std::vector<Drop> m_Drops;
 	std::vector<FloatText> m_Texts;
 	std::vector<Effect> m_Effects;
 	std::vector<Spark> m_Sparks;
 	std::vector<Chest> m_Chests;
+	std::vector<Corpse> m_Corpses;
 	Ui::ToastList m_Toasts;
+
+	RumorSystem m_Rumors;
+	std::vector<std::vector<unsigned char>> m_RumorArrived;   // [rumor root][village]: monitor "arrived" events
+	DialogueView m_Dialogue;
+	int m_TalkNpc = -1;
+	float m_SocialT = 0.f;
+	float m_SuspectT = 0.f;
+
+	int m_CurrentVillage = -1;
+	std::vector<unsigned char> m_Visited;
+	int m_BannerVillage = -1;
+	float m_BannerT = -1.f;
 
 	float m_Time = 0.f;           // scene time (freezes during hit stop)
 	float m_PlayTime = 0.f;
@@ -297,7 +419,6 @@ private:
 	float m_ExpPopup = 0.f;
 	int m_ExpPopupValue = 0;
 	float m_LevelBannerT = -1.f;
-	float m_AreaTitleT = 0.f;
 	int m_LastLevelShown = 1;
 
 	Overlay m_Overlay = Overlay::None;
@@ -311,6 +432,7 @@ private:
 	bool m_Cleared = false;
 	bool m_HintLevelUp = false;
 	std::map<std::string, int> m_Kills;
+	int m_NpcKills = 0;
 	int m_GoldEarned = 0;
 	int m_ItemsEarned = 0;
 	int m_ChestsOpened = 0;

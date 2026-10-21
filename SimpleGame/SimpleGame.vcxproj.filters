@@ -39,6 +39,9 @@
     <ClInclude Include="Dialogue.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="DialogueView.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="Font.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -51,16 +54,22 @@
     <ClInclude Include="World.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="WorldData.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="WorldScene.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="AssetCache.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Context.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="FieldScene.h">
+    <ClInclude Include="Rpg.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="Rpg.h">
+    <ClInclude Include="Rumor.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="SaveData.h">
@@ -73,9 +82,6 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="TitleScene.h">
-      <Filter>헤더 파일</Filter>
-    </ClInclude>
-    <ClInclude Include="VillageScene.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Ui.h">
@@ -104,6 +110,9 @@
     <ClCompile Include="Dialogue.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="DialogueView.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="Font.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -122,16 +131,10 @@
     <ClCompile Include="Context.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="FieldHud.cpp">
-      <Filter>소스 파일</Filter>
-    </ClCompile>
-    <ClCompile Include="FieldPk.cpp">
-      <Filter>소스 파일</Filter>
-    </ClCompile>
-    <ClCompile Include="FieldScene.cpp">
-      <Filter>소스 파일</Filter>
-    </ClCompile>
     <ClCompile Include="Rpg.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="Rumor.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="SaveData.cpp">
@@ -143,13 +146,25 @@
     <ClCompile Include="TitleScene.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="VillageScene.cpp">
-      <Filter>소스 파일</Filter>
-    </ClCompile>
     <ClCompile Include="Ui.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="WorldGen.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="WorldData.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="WorldHud.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="WorldNpc.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="WorldPk.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="WorldScene.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="WorldView.cpp">
@@ -161,6 +176,12 @@
       <Filter>리소스 파일</Filter>
     </None>
     <None Include="Assets\data\rpg.txt">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\data\world.txt">
+      <Filter>리소스 파일</Filter>
+    </None>
+    <None Include="Assets\data\rumors.txt">
       <Filter>리소스 파일</Filter>
     </None>
     <None Include="Shaders\Fx.fs">

@@ -1,4 +1,4 @@
-# 뒷산 사냥터 (레벨 1) 밸런스 데이터
+# 오픈월드 전투 밸런스 데이터 (마을 사이 들판)
 #
 # [monster id]
 #   kind: slime(점프 공격) | walker(짧은 돌진) | charger(예고 후 긴 돌격)
@@ -7,7 +7,8 @@
 #   poise: true 면 공격 중 피격으로 끊기지 않음
 #   drop: 아이템 | 확률 | 최소 | 최대   (행운 스탯이 확률을 올려 줌)
 # [item id]  kind: gold | consumable | material,  value: 동전 1개당 골드 / 포션 회복량(%)
-# [field level1]  spawn: 몬스터 | 마릿수,  chest_drop: 보물상자 내용물
+# [field world]  spawn: 몬스터 | 마릿수 (햇살마을에서 먼 순서로 강해짐, 마지막 소수는 엘리트),  chest_drop: 보물상자 내용물
+#                 마을/맵 크기·몬스터 재등장 시간은 Assets/data/world.txt
 
 [monster slime]
 name: 초록 슬라임
@@ -151,14 +152,13 @@ desc: 단단한 엄니. 귀한 재료다.
 icon: item_tusk
 kind: material
 
-[field level1]
+[field world]
 goal_level: 5
-size: 112
-chests: 4
-spawn: slime | 18
-spawn: mushroom | 10
-spawn: boar | 6
-spawn: king | 1
+chests: 8
+spawn: slime | 38
+spawn: mushroom | 32
+spawn: boar | 26
+spawn: king | 4
 chest_drop: coin | 1.0 | 15 | 30
 chest_drop: potion | 1.0 | 1 | 2
 chest_drop: herb | 0.7 | 1 | 2

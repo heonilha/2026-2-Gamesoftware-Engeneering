@@ -34,32 +34,64 @@ struct MonsterSpawn
 	float x = 0.f, y = 0.f;
 };
 
-// Result of the procedural hunting-field generator.
-struct FieldLayout
+struct WorldDef;
+
+// A house placed in a village: footprint center, the tile in front of its door and the object.
+struct HouseSlot
+{
+	std::string sprite;
+	float x = 0.f, y = 0.f;
+	Vec2 door;
+	int object = -1;
+};
+
+struct VillageLayout
+{
+	Vec2 center;
+	float radius = 16.f;
+	std::vector<HouseSlot> houses;
+	std::vector<Vec2> work;          // theme work spots: field rows, shore, stalls, woodpiles...
+	std::vector<Vec2> gather;        // plaza benches and corners where people stop to chat
+	std::vector<Vec2> entrances;     // where roads enter the village
+	// landmarks of the hub (special NPC posts); zero elsewhere
+	Vec2 hall, shop, farm, pavilion;
+};
+
+// A road between two villages as a dense walkable polyline (center to center).
+struct RoadLayout
+{
+	int a = -1, b = -1;
+	std::vector<Vec2> pts;
+};
+
+// Result of the overworld generator: five villages joined by roads, wilderness in between.
+struct OverworldLayout
 {
 	uint32_t seed = 0;
-	Vec2 spawn;                         // player start, center of the camp clearing
-	Vec2 gate;                          // exit back to the village
-	Vec2 campfire;
+	Vec2 start;                                     // new game start, in front of the hub's hall
+	std::vector<VillageLayout> villages;
+	std::vector<RoadLayout> roads;
 	std::vector<Vec2> chests;
-	std::vector<int> chestObjects;      // indices into World::Objects()
-	std::vector<MonsterSpawn> monsters;
+	std::vector<int> chestObjects;                  // indices into World::Objects()
+	std::vector<MonsterSpawn> monsters;             // initial population
+	std::vector<std::pair<std::string, std::vector<Vec2>>> spawnPools;   // per monster type: respawn spots
 	int bridges = 0;
 	int carvedPaths = 0;
 	int filledPockets = 0;
 };
 
 // A square tile world whose terrain is a painted splat mask (continuous, no visible tiles),
-// plus props with colliders stored in a uniform grid. Built either as the hand-placed village
-// or as a randomly generated hunting field that is guaranteed to be fully reachable.
+// plus props with colliders stored in a uniform grid. Built by the overworld generator
+// (WorldGen.cpp): five villages, roads and wilderness, guaranteed to be fully reachable.
 class World
 {
 public:
 	static const int MASK_RES = 4;
 
-	void BuildVillage(Renderer* renderer, const Atlas& atlas, const std::vector<Vec2>& reserved);
-	void BuildField(Renderer* renderer, const Atlas& atlas, uint32_t seed, int size,
-		const std::vector<std::pair<std::string, int>>& population, int chests, FieldLayout& out);
+	static const int CHUNK = 16;
+
+	void BuildOverworld(Renderer* renderer, const Atlas& atlas, const WorldDef& def,
+		const std::vector<std::pair<std::string, int>>& population, int chests, OverworldLayout& out);
 	void Release(Renderer* renderer);
 
 	int Size() const { return m_Size; }
@@ -70,8 +102,11 @@ public:
 
 	bool Blocked(float x, float y, float radius) const;
 	float Mask(int channel, float x, float y) const;
-	bool TileOpen(int tx, int ty) const;          // field: walkable and reachable from the spawn
-	int PathDistance(int tx, int ty) const;       // field: BFS steps from the spawn, -1 if closed
+	bool TileOpen(int tx, int ty) const;          // walkable and reachable from the hub
+	int PathDistance(int tx, int ty) const;       // BFS steps from the hub, -1 if closed
+	// Object indices bucketed in CHUNK x CHUNK tile chunks, for drawing only what is on screen.
+	int ChunksPerSide() const { return m_ChunkN; }
+	const std::vector<int>& Chunk(int cx, int cy) const { return m_Chunks[(size_t)cy * m_ChunkN + cx]; }
 	void SetObjectSprite(int index, const Sprite* sprite);
 	// Independent check that uses only the runtime collision test: walkable tile centers inside
 	// the map that a player starting at (sx, sy) cannot walk to. The generator guarantees 0.
@@ -86,9 +121,9 @@ private:
 	void Occupy(float x0, float y0, float x1, float y1);
 	int Add(const Sprite* s, float x, float y);
 	void Insert(int index);
-	void BuildTextures(Renderer* renderer);
 	void UploadMask(Renderer* renderer);
 	bool OnBridge(float x, float y) const;
+	void BuildChunks();
 	// BFS over tile centers using only Blocked(); seen[t] = 1 for tiles reachable from the start.
 	void CollisionReachable(float startX, float startY, std::vector<unsigned char>& seen) const;
 
@@ -104,6 +139,8 @@ private:
 	std::vector<std::vector<int>> m_Cells;
 	std::vector<WorldObject> m_Objects;
 	std::vector<std::vector<Vec2>> m_Roads;
+	std::vector<std::vector<int>> m_Chunks;
+	int m_ChunkN = 0;
 	Texture m_MaskTex;
 	Texture m_MiniTex;
 };

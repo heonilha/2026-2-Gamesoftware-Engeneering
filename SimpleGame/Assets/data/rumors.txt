@@ -1,0 +1,154 @@
+# 소문 데이터 (Rumor.cpp) — 기획: docs/world_design.md 3장
+#
+# [rumor id]
+#   valence: -1(나쁜 소문) ~ 1(좋은 소문), heat: 처음 열기(0~1, 식으면 더 퍼지지 않음)
+#   safety / cheer / trust: 마을 주민 전원이 확신할 때 분위기 변화 (trust 는 소문의 주인공이 플레이어일 때만)
+#   exaggerates: 전할 때 부풀려지는가
+#   witness:      직접 본 사람의 말        hearsay:  전해 들은 사람의 말
+#   exaggerated:  부풀려진 말              unknown:  누가 했는지 모르는 말
+#   치환: {subject} 한 사람, {victim} 당한 사람, {place} 장소, {count} 한/두/세/여러, {n} 숫자
+#
+# [chatter 분위기]  calm 평온 / lively 활기참 / uneasy 불안·술렁임 / fear 흉흉함 / distrust 플레이어를 꺼릴 때
+#   line: 아는 소문이 없을 때 하는 일상 대화
+
+[rumor murder]
+valence: -1
+heat: 1.0
+safety: -34
+cheer: -14
+trust: -48
+exaggerates: true
+witness: {subject}이(가) {victim}을(를) 베는 걸 내 눈으로 봤어요. 아직도 손이 떨려요.
+witness: 봤어요… {subject}이(가) 칼을 휘두르니까 {victim}이(가) 그대로 쓰러졌어요.
+hearsay: {place}에서 {subject}이(가) {victim}을(를) 해쳤다더라.
+hearsay: 들었어요? {subject}이(가) 사람을 죽였대요. {place}에서요.
+exaggerated: {place}에서 {subject}이(가) 사람을 {count} 명이나 죽였대! 미친 사람이래.
+exaggerated: {subject} 말이야, 벌써 {count} 사람째라던데… 문 꼭 잠그고 다녀.
+unknown: {place}에서 누가 {victim}을(를) 죽였대. 칼 찬 외지인이라던데…
+unknown: {victim}이(가) 쓰러져 있었대요. 범인은 아무도 못 봤고요.
+
+[rumor assault]
+valence: -0.6
+heat: 0.7
+safety: -14
+cheer: -4
+trust: -24
+exaggerates: true
+witness: {subject}이(가) 다짜고짜 {victim}을(를) 때리더라고요. 무슨 원한이 있다고.
+hearsay: {subject}이(가) {place}에서 사람을 때리고 다닌대.
+exaggerated: {subject}이(가) 마주치는 사람마다 칼을 들이댄다더라.
+unknown: {place}에서 웬 칼잡이가 사람을 공격했대요.
+
+[rumor pk]
+valence: -0.8
+heat: 0.85
+safety: -18
+cheer: -6
+trust: -30
+exaggerates: true
+witness: 모험가끼리 싸우는 걸 봤어요. {subject}이(가) {victim}을(를) 쓰러뜨렸어요.
+hearsay: {place} 쪽에서 {subject}이(가) 같은 모험가를 죽였대. 무서운 세상이야.
+exaggerated: {subject}이(가) 모험가 사냥을 한대. 벌써 {count} 명이 당했다나.
+unknown: 길에서 모험가가 칼 맞고 쓰러졌대요. 누가 그랬는지는 몰라요.
+
+[rumor slain_by_monster]
+valence: -0.7
+heat: 0.8
+safety: -24
+cheer: -10
+trust: 0
+exaggerates: true
+witness: {victim}이(가) 괴물한테 당하는 걸 봤어요… 아무것도 못 했어요.
+hearsay: {place} 근처에서 {victim}이(가) 괴물한테 변을 당했대. 길이 위험해.
+exaggerated: {place} 길에 괴물이 떼로 나온대! {count} 사람이나 당했다던데.
+unknown: {place} 쪽 길에서 사람이 괴물한테 당했대요.
+
+[rumor monster_hunt]
+valence: 0.5
+heat: 0.45
+safety: 9
+cheer: 3
+trust: 12
+exaggerates: true
+witness: {subject}이(가) 마을 근처 괴물을 {n}마리나 잡는 걸 봤어요. 든든하더라고요.
+hearsay: {subject}이(가) {place} 근처에서 괴물을 잡아 준대요.
+exaggerated: {subject}이(가) 괴물을 맨손으로 수십 마리 때려잡았다던데!
+unknown: 누군가 {place} 근처 괴물을 정리해 줬대요.
+
+[rumor elite_slain]
+valence: 1
+heat: 1.0
+safety: 18
+cheer: 16
+trust: 32
+exaggerates: true
+witness: 그 커다란 왕슬라임을 {subject}이(가) 쓰러뜨렸어요! 제가 봤다니까요.
+hearsay: {subject}이(가) 왕슬라임을 잡았대! 대단한 사람이야.
+exaggerated: {subject}이(가) 왕슬라임을 혼자서 단칼에 베었대. 전설이 따로 없어.
+unknown: 누가 왕슬라임을 잡았대요. 어떤 영웅일까요?
+
+[rumor outlaw_slain]
+valence: 0.7
+heat: 0.7
+safety: 12
+cheer: 6
+trust: 20
+exaggerates: true
+witness: {subject}이(가) 그 악명 높은 {victim}을(를) 쓰러뜨렸어요. 속이 다 시원하네요.
+hearsay: {subject}이(가) 현상범 {victim}을(를) 처치했대.
+exaggerated: {subject}이(가) 악당을 {count} 명이나 혼내줬대요!
+unknown: 악명 높던 {victim}이(가) 누군가에게 당했대요.
+
+[rumor rescue]
+valence: 0.8
+heat: 0.8
+safety: 8
+cheer: 12
+trust: 30
+exaggerates: true
+witness: 괴물한테 쫓기던 {victim}을(를) {subject}이(가) 구해줬어요! 정말 고마운 사람이에요.
+hearsay: {subject}이(가) {place} 길에서 {victim}을(를) 구해줬대요.
+exaggerated: {subject}이(가) 괴물 떼 속에서 사람들을 {count} 명이나 구해냈대!
+unknown: 누군가 길에서 {victim}을(를) 구해줬대요.
+
+[rumor newcomer]
+valence: 0.3
+heat: 0.35
+safety: 0
+cheer: 8
+trust: 0
+exaggerates: false
+witness: 새로 이사 온 {victim}, 인사성이 아주 밝더라고요.
+hearsay: {place}에 새 이웃 {victim}이(가) 왔대요.
+unknown: 마을에 새 얼굴이 보이던데요?
+
+[chatter calm]
+line: 오늘도 별일 없네요. 이런 날이 제일 좋아요.
+line: 날씨가 좋아서 빨래가 잘 마르겠어요.
+line: 요즘은 장에 물건이 좀 들어왔나 몰라.
+line: 저녁엔 뭘 해 먹을까 고민이에요.
+line: 우리 마을은 조용해서 좋아요.
+
+[chatter lively]
+line: 오늘 마을 분위기 좋지요? 다들 웃는 얼굴이에요.
+line: 이번 철엔 수확이 좋을 것 같아요!
+line: 저녁에 광장에서 다들 모이기로 했어요. 오실래요?
+line: 요즘 살맛 나요. 괴물도 좀 줄었다던데요.
+
+[chatter uneasy]
+line: 요즘 이상한 소문이 돌아서 마음이 편치 않네요.
+line: 밤에는 되도록 밖에 나가지 마세요.
+line: 길에서 무슨 일이 있었다던데… 자세히는 몰라요.
+line: 다들 수군거리기만 하고 아무도 속 시원히 말을 안 해요.
+
+[chatter fear]
+line: 무서워서 문밖에 나오기도 겁나요…
+line: 아이들은 집 안에만 있게 했어요.
+line: 자경단은 대체 뭘 하는 건지…
+line: 이 마을도 이제 끝인가 봐요.
+
+[chatter distrust]
+line: …무슨 볼일이라도 있으세요?
+line: 당신 얘기는 들었어요. 가까이 오지 마세요.
+line: 할 말 없어요. 갈 길 가세요.
+line: (경계하는 눈빛으로 한 걸음 물러선다)

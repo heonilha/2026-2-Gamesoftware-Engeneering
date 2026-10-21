@@ -100,6 +100,23 @@ NPC `role`: `elder` / `neighbour` / `walker`, `state`: `idle` / `walking` / `res
 | `player.level_up` | `zone`, `level` |
 | `player.died` | `zone`, `level` |
 | `chest.opened` | `zone`, `opened`, `total` |
+| `npc.died` / `npc.newcomer` | `zone`, `npc`, `npc_name` (+ `by_player`, `by_monster`) |
+| `pk.kill` | `zone`, `killer`, `victim`, `victim_flagged`, `killer_karma`, `gold_dropped` |
+| `rumor.born` | `zone`, `rumor`, `rumor_type`, `subject`, `victim`, `place`, `witnesses` (+ `found_body`) |
+| `rumor.arrived` | `zone`(도착 마을), `rumor`, `rumor_type`, `subject`, `origin`, `delay`(초) |
+| `village.visited` | `zone`, `visited` |
+
+> 추가 필드에 `type`, `name`은 쓰지 않습니다(메시지 공통 필드와 겹침). 그래서 `rumor_type`, `npc_name`.
+
+### 오픈월드 zone (2026-10-21~)
+게임은 이제 한 장의 월드를 통째로 시뮬레이션하므로 모든 zone이 매 스냅샷 `active`입니다.
+- 마을 zone(`village.<id>`, 5개): `summary`에 `npcs`(생존)/`residents`/`dead`/`guards`/`chatting`/`fleeing`/`carriers_away`,
+  분위기 `mood`(라벨)·`mood_key`(calm/lively/uneasy/fear)·`safety`·`cheer`·`trust`·`buzz`, `rumors_known`, `gossip`, `distort`.
+  `bounds`(`x`,`y`,`r`: 마을 중심과 반경, NPC 좌표는 월드 타일), `npcs[]`(`role`, `special`, `state`, `knows`, `talks_about`), `rumors[]`(`type`, `subject`, `awareness`, `belief`, `heat`).
+- `world.wilds`(kind `field`): 몬스터 100마리, `adventurers[]`, 플레이어 성향·PK 모드.
+- `world.rumors`(kind `rumors`): `villages[]`(마을 이름 순서), `rumors[]`마다 `awareness[]`(마을별 아는 주민 비율), `versions`, `max_exaggeration`, `misattributed`.
+대시보드는 마을 zone으로 "마을별 분위기" 표와 추이 그래프(페이지가 1초마다 기록, 최근 5분)를, `rumors` zone으로 소문×마을 확산표를 그립니다.
+게임 없이 확인: `python fake_world.py --open-world`.
 
 ### bye — 정상 종료 직전
 연결이 `bye` 없이 끊기면 서버는 `world.disconnected`로 기록하고 월드를 오프라인으로 표시합니다.

@@ -8,7 +8,7 @@
 #include "World.h"
 #include "WorldView.h"
 
-// Title menu drawn over a slowly orbiting camera above a freshly generated hunting field.
+// Title menu drawn over a slowly orbiting camera above the hub village of the open world.
 class TitleScene : public Scene
 {
 public:
@@ -28,8 +28,7 @@ private:
 	};
 
 	std::vector<MenuItem> m_Menu;   // "continue" only appears when a save exists
-	World m_World;
-	FieldLayout m_Layout;
+	Vec2 m_Center;
 	Camera m_Cam;
 	float m_T = 0.f;
 	int m_Selected = 0;

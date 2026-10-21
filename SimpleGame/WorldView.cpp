@@ -134,7 +134,42 @@ namespace WorldView
 			return &fx;
 		};
 
-		for (size_t i = 0; i < objs.size(); ++i)
+		// Only the chunks that can reach the screen: invert the projection at the screen corners,
+		// generously below the bottom edge since tall sprites (houses, trees) grow upward from their anchor.
+		std::vector<int> visible;
+		const int cn = world.ChunksPerSide();
+		if (cn > 0)
+		{
+			float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+			const float cxs[2] = { -220.f, W + 220.f }, cys[2] = { -120.f, H + 460.f };
+			for (float sx : cxs)
+				for (float sy : cys)
+				{
+					const float a = (sx + std::round(cam.x) - W * 0.5f) / HW;   // x - y
+					const float b = (sy + std::round(cam.y) - H * 0.5f) / HH;   // x + y
+					const float wx = (a + b) * 0.5f, wy = (b - a) * 0.5f;
+					x0 = std::min(x0, wx);
+					x1 = std::max(x1, wx);
+					y0 = std::min(y0, wy);
+					y1 = std::max(y1, wy);
+				}
+			const int c0x = std::max(0, (int)std::floor(x0 / World::CHUNK)), c1x = std::min(cn - 1, (int)std::floor(x1 / World::CHUNK));
+			const int c0y = std::max(0, (int)std::floor(y0 / World::CHUNK)), c1y = std::min(cn - 1, (int)std::floor(y1 / World::CHUNK));
+			for (int cy = c0y; cy <= c1y; ++cy)
+				for (int cx = c0x; cx <= c1x; ++cx)
+				{
+					const std::vector<int>& ch = world.Chunk(cx, cy);
+					visible.insert(visible.end(), ch.begin(), ch.end());
+				}
+		}
+		else
+		{
+			visible.resize(objs.size());
+			for (size_t i = 0; i < objs.size(); ++i)
+				visible[i] = (int)i;
+		}
+
+		for (int i : visible)
 		{
 			const WorldObject& o = objs[i];
 			if (!o.sprite)

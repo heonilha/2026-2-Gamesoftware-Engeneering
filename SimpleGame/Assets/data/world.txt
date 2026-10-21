@@ -1,0 +1,115 @@
+# 다섯 마을 오픈월드 정의 (WorldData.cpp)  — 기획: docs/world_design.md
+#
+# [world]
+#   size: 맵 한 변(타일), seed: 지형 시드 (고정 월드: 같은 시드면 항상 같은 마을과 길)
+#   residents: 마을당 NPC 수 (특별 NPC 포함)
+#   npc_respawn: 죽은 일반 NPC 자리에 새 이주민이 오기까지(초), monster_respawn: 몬스터 재등장(초)
+#   road: 마을 id | 마을 id   (도로로 잇는 두 마을, 행상이 이 길로 다닌다)
+#
+# [village id]
+#   name / desc, center: x y (타일, 광장 중심), radius: 마을 반경 (= 플레이어끼리 싸울 수 없는 안전 지대)
+#   theme: farm | forest | lake | market | stone   (장식과 일터)
+#   houses: 둘레에 놓을 집 스프라이트 (쉼표, 순서대로 배치)
+#   looks: 일반 주민 외형 (Blender 렌더 id). 외형 앞부분이 직업: farmer 농부, fisher 어부,
+#          merchant 상인, wood 나무꾼, elder 노인, kid 아이, guard 자경단, young 청년
+#   carriers / guards: 행상(마을 사이를 오가며 소문을 옮김) / 자경단 수
+#   gossip: 수다 빈도 0~1, distort: 소문 부풀림·오인 확률 0~1, memory: 소문 망각 반감기 배수
+#   safety / cheer / trust: 기본 분위기 (안전감 / 활기 / 외지인 신뢰, 0~100)
+
+[world]
+size: 288
+seed: 20261021
+residents: 20
+npc_respawn: 180
+monster_respawn: 4
+road: haetsal | solbaram
+road: haetsal | mulangae
+road: haetsal | jangteo
+road: haetsal | doldam
+road: solbaram | mulangae
+road: jangteo | doldam
+
+[village haetsal]
+name: 햇살마을
+desc: 다섯 마을 한가운데의 농촌. 길이 모두 이곳으로 모인다.
+center: 144 144
+radius: 17
+theme: farm
+houses: house_blue, house_orange, house_red, house_green, house_blue, house_orange, house_red, house_green
+looks: farmer_a, farmer_b, farmer_c, elder_a, elder_b, kid_a, kid_b, young_a, young_b, young_d, merchant_b
+carriers: 1
+guards: 2
+gossip: 0.55
+distort: 0.3
+memory: 1.0
+safety: 72
+cheer: 72
+trust: 58
+
+[village solbaram]
+name: 솔바람마을
+desc: 소나무 숲 속 벌목 마을. 말수가 적고 쉽게 믿지 않는다.
+center: 70 70
+radius: 15
+theme: forest
+houses: house_log, house_log2, house_log, house_log2, house_log, house_green, house_log2, house_log
+looks: wood_a, wood_b, elder_b, elder_d, young_d, kid_c, farmer_c, young_b
+carriers: 1
+guards: 2
+gossip: 0.3
+distort: 0.12
+memory: 1.0
+safety: 78
+cheer: 55
+trust: 45
+
+[village mulangae]
+name: 물안개마을
+desc: 호숫가 어촌. 수다스럽고 이야기를 부풀리기 좋아한다.
+center: 214 74
+radius: 15
+theme: lake
+houses: house_fisher, house_fisher2, house_fisher, house_blue, house_fisher2, house_fisher, house_fisher2, house_fisher
+looks: fisher_a, fisher_b, fisher_c, elder_c, kid_a, young_a, young_c, merchant_b
+carriers: 1
+guards: 2
+gossip: 0.8
+distort: 0.55
+memory: 0.8
+safety: 66
+cheer: 70
+trust: 55
+
+[village jangteo]
+name: 장터마을
+desc: 상점과 짐수레가 늘어선 장터. 행상들이 여기서 출발한다.
+center: 218 218
+radius: 16
+theme: market
+houses: shop_market, house_market, shop, house_market, house_red, shop_market, house_market, house_orange
+looks: merchant_a, merchant_b, merchant_c, young_a, young_b, young_c, young_d, kid_b, kid_c, elder_a
+carriers: 2
+guards: 2
+gossip: 0.75
+distort: 0.35
+memory: 0.9
+safety: 64
+cheer: 76
+trust: 62
+
+[village doldam]
+name: 돌담마을
+desc: 돌담과 장독대의 오래된 마을. 외지인을 경계하고 한 번 들은 말은 오래 기억한다.
+center: 74 214
+radius: 15
+theme: stone
+houses: house_stone, house_stone2, hall_stone, house_stone, house_stone2, house_stone, house_stone2, house_stone
+looks: elder_a, elder_b, elder_c, elder_d, farmer_c, farmer_b, kid_c, young_c
+carriers: 1
+guards: 2
+gossip: 0.45
+distort: 0.25
+memory: 2.0
+safety: 74
+cheer: 50
+trust: 38
