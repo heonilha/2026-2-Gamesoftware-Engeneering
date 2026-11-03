@@ -292,6 +292,87 @@ def render_npcs():
             render_character(cam, rig, vid, attack=vid.startswith("guard"))
 
 
+# ---------------------------------------------------------------- dialogue portraits
+# 대화창 초상화: 프리셋 NPC 의 정면 상반신. 이름은 <id>_<표정>, 기준점은 아래 가운데.
+# 표정은 얼굴 파츠를 갈아 끼운다. normal 은 프리셋 원래 얼굴(이장님·순자 할머니는 원래 눈웃음).
+PORTRAIT_IDS = ["elder", "sohee", "deokbae", "sunja", "kid", "woman", "man"]
+PORTRAIT_FACES = {"happy": "face_happy", "worried": "face_worried"}
+PORTRAIT_PX = 480.0 * SS          # pixels per world unit at scale 1 (old 2D portraits are ~300x380)
+PORTRAIT_RES = (440 * SS, 400 * SS)
+PORTRAIT_BOTTOM = 0.6             # crop line (world z at scale 1): mid torso
+PORTRAIT_YAW = 14.0               # turned a little toward the dialogue text (screen right)
+# 표정마다 머리 기울기 (아마추어 축 기준 도): happy 는 갸웃, worried 는 살짝 숙임
+PORTRAIT_HEAD = {"normal": (0, 0, 0), "happy": (0, -6, 4), "worried": (7, 4, 0)}
+
+
+def pose_head(rig, rot):
+    from mathutils import Euler
+    pb = rig.pose.bones["head"]
+    rq = rig.data.bones["head"].matrix_local.to_quaternion()
+    qa = Euler([math.radians(a) for a in rot], "XYZ").to_quaternion()
+    pb.rotation_mode = "QUATERNION"
+    pb.rotation_quaternion = rq.inverted() @ qa @ rq
+
+
+def render_portraits():
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, "npc_modular.blend"))
+    s, cam = setup_scene(*PORTRAIT_RES, samples=32)
+    lib = {ob.name: ob for ob in bpy.data.objects["NPC_Rig"].children}
+    # 정면 카메라 (살짝 위에서), 빛은 기존 스프라이트처럼 왼쪽 위 앞에서
+    cam_dir = Vector((0.0, -1.0, math.tan(math.radians(6)))).normalized()
+    sun = bpy.data.objects["SpriteSun"]
+    sun.rotation_euler = (math.radians(50), math.radians(-28), 0.0)
+    for cid in PORTRAIT_IDS:
+        rig = bpy.data.objects[f"NPC_{cid}"]
+        objs = descendants(rig)
+        face = next(o for o in objs if o.name.startswith(f"{cid}_face_"))
+        brow_to = next((m.name for m in face.data.materials if m and m.name.startswith("Hair_")), "Hair_Black")
+        skin = next(m.name for m in next(o for o in objs if o.name.endswith("_head_base")).data.materials
+                    if m.name.startswith("Skin_"))
+        variants = {"normal": face}
+        for expr, part in PORTRAIT_FACES.items():
+            me = lib[part].data.copy()
+            for i, m in enumerate(me.materials):
+                if m and m.name == "Hair_Black":
+                    me.materials[i] = mat(brow_to)
+                elif m and m.name == "Skin_Light":
+                    me.materials[i] = mat(skin)
+            ob = bpy.data.objects.new(f"{cid}_{part}", me)
+            for vg in lib[part].vertex_groups:
+                ob.vertex_groups.new(name=vg.name)
+            face.users_collection[0].objects.link(ob)
+            bind(ob, rig)
+            variants[expr] = ob
+        hide_all()
+        show(o for o in objs if o.name != face.name and "weapon" not in o.name and "backpack" not in o.name)
+        rig.location = (0, 0, 0)
+        rig.rotation_euler = (0, 0, math.radians(PORTRAIT_YAW))
+        for t in rig.animation_data.nla_tracks:
+            t.mute = True
+        for pb in rig.pose.bones:  # 애니메이션 없이 기본 포즈에서 머리만 기울인다
+            pb.location = (0, 0, 0)
+            pb.rotation_quaternion = (1, 0, 0, 0)
+            pb.scale = (1, 1, 1)
+        k = rig.scale[0]
+        bottom = PORTRAIT_BOTTOM * k
+        cam.data.ortho_scale = max(PORTRAIT_RES) / (PORTRAIT_PX / k)
+        cy = bottom + cam.data.ortho_scale * PORTRAIT_RES[1] / max(PORTRAIT_RES) / 2
+        cam.location = Vector((0, 0, cy)) + cam_dir * 80.0
+        cam.rotation_euler = (-cam_dir).to_track_quat("-Z", "Y").to_euler()
+        for expr, ob in variants.items():
+            for o in variants.values():
+                o.hide_render = o is not ob
+            pose_head(rig, PORTRAIT_HEAD[expr])
+            bpy.context.view_layer.update()
+            name = f"{cid}_{expr}"
+            bpy.context.scene.render.filepath = os.path.join(FRAMES_DIR, name + ".png")
+            bpy.ops.render.render(write_still=True)
+            frames.append(dict(name=name, file=name + ".png", ax=PORTRAIT_RES[0] / 2, ay=PORTRAIT_RES[1],
+                               fw=0, fd=0, ss=SS, sheet="portraits"))
+        pose_head(rig, (0, 0, 0))
+        rig.rotation_euler = (0, 0, 0)
+
+
 # ---------------------------------------------------------------- monsters
 # idle / move / attack(예고, 공격) / hurt — 게임 몬스터 프레임 이름 규칙과 같다. 화면 왼쪽을 본다.
 MONSTERS = {
@@ -410,6 +491,8 @@ def main():
     os.makedirs(FRAMES_DIR, exist_ok=True)
     if wanted("presets") or wanted("villagers"):
         render_npcs()
+    if wanted("portraits"):
+        render_portraits()
     if wanted("monsters"):
         render_monsters()
     if wanted("houses"):

@@ -94,6 +94,42 @@ def p_face_smile(b):
     _blush_mouth(b, smile=True)
 
 
+# 대화 초상화용 표정. 눈썹은 Hair_Black 이고 초상화 렌더에서 각 인물 눈썹색으로 바꾼다.
+def p_face_happy(b):
+    """활짝 웃음 — 눈웃음(^^) + 벌린 입 + 진한 볼터치."""
+    for _, sx in SIDES:
+        x, z = 0.085 * sx, 0.998
+        y = face_y(x, z, -0.006)
+        for dx in (-1, 1):
+            b.cube("Eye_Dark", (x + 0.015 * dx, y, z), (0.034, 0.013, 0.011), rot=(0, 30 * dx, 0), bone="head")
+        b.cube("Hair_Black", (x, face_y(x, 1.088, -0.004), 1.088), (0.05, 0.012, 0.011), rot=(0, -12 * sx, 0),
+               bone="head")
+        xb = 0.14 * sx
+        b.sphere("Blush", (xb, face_y(xb, 0.94, -0.007), 0.94), (0.038, 0.009, 0.02), seg=8, rings=4, bone="head")
+    y = face_y(0, 0.93, -0.004)
+    b.sphere("Mouth", (0, y, 0.93), (0.042, 0.012, 0.032), seg=10, rings=6, bone="head", keep=lambda co: co.z < 0.931)
+    b.sphere("Blush", (0, y - 0.004, 0.905), (0.022, 0.008, 0.01), seg=6, rings=4, bone="head")
+
+
+def p_face_worried(b):
+    """걱정 — 안쪽이 올라간 처진 눈썹, 물결 입, 식은땀."""
+    for _, sx in SIDES:
+        x, z = 0.085 * sx, 0.995
+        y = face_y(x, z, -0.006)
+        b.sphere("Eye_Dark", (x, y, z), (0.028, 0.014, 0.036), seg=8, rings=6, bone="head")
+        b.sphere("Eye_White", (x + 0.008, y - 0.008, z + 0.011), (0.008, 0.006, 0.009), seg=6, rings=4, bone="head")
+        b.cube("Hair_Black", (x, face_y(x, 1.07, -0.004), 1.07), (0.052, 0.012, 0.011), rot=(0, 24 * sx, 0),
+               bone="head")
+        xb = 0.14 * sx
+        b.sphere("Blush", (xb, face_y(xb, 0.945, -0.006), 0.945), (0.026, 0.008, 0.012), seg=8, rings=4, bone="head")
+    for i, xm in enumerate((-0.03, -0.01, 0.01, 0.03)):
+        b.cube("Mouth", (xm, face_y(xm, 0.915, -0.005), 0.915), (0.024, 0.01, 0.008), rot=(0, 35 if i % 2 else -35, 0),
+               bone="head")
+    x, z = 0.205, 1.08
+    b.sphere("Glass_Blue", (x, face_y(x, z, -0.012), z), (0.016, 0.012, 0.026), seg=6, rings=5, bone="head")
+    b.cyl("Glass_Blue", (x, face_y(x, z, -0.012), z + 0.03), 0.014, 0.0, depth=0.03, seg=6, bone="head")
+
+
 # ---------------------------------------------------------------- 파트: 머리카락
 def _hair_cap(b, m, front_line=1.08, nape=0.86):
     c = (HEAD_C[0], HEAD_C[1] + 0.012, HEAD_C[2] + 0.02)
@@ -399,7 +435,8 @@ def p_weapon_sword(b):
 
 PARTS = {
     "Head": {"head_base": p_head_base},
-    "Face": {"face_basic": p_face_basic, "face_smile": p_face_smile},
+    "Face": {"face_basic": p_face_basic, "face_smile": p_face_smile, "face_happy": p_face_happy,
+             "face_worried": p_face_worried},
     "Hair": {"hair_short": p_hair_short, "hair_messy": p_hair_messy, "hair_long": p_hair_long,
              "hair_bob": p_hair_bob, "hair_perm": p_hair_perm, "hair_bald": p_hair_bald},
     "Top": {"top_tee": p_top_tee, "top_cardigan": p_top_cardigan, "top_jacket": p_top_jacket,

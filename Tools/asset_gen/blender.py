@@ -9,6 +9,9 @@ A sprite listed here replaces the procedural sprite of the same name. Animated s
 the whole set: every procedural animation frame of an id rendered here is dropped (frame counts
 differ), so a 3D character never mixes with leftover 2D frames. Other sprites that merely share
 the prefix (e.g. the "mushroom_patch" decoration) are kept.
+
+Frames on the 'portraits' sheet are dialogue busts (<id>_<face>); they go to portraits.png via
+PORTRAIT_TASKS and replace the 2D portrait of the same key (portraits.py).
 """
 import os
 import re
@@ -55,8 +58,21 @@ def frame(sheet, digest, x, y, w, h, ax, ay, fw, fd):
     return img, (ax + pad, ay + pad), (fw, fd)
 
 
+def portrait_frame(sheet, digest, x, y, w, h, ax, ay, fw, fd):
+    """Dialogue bust: outlined like the world sprites, but the cut at the waist gets no line."""
+    img = _sheet(sheet).crop((x, y, x + w, y + h))
+    img, pad = _outline(img, 0.8)
+    img = img.crop((0, 0, img.size[0], img.size[1] - pad))
+    return img, (ax + pad, ay + pad), (fw, fd)
+
+
+PORTRAIT_SHEET = 'portraits'
 TASKS = [(name, 'frame', (sheet, SHEETS[sheet], x, y, w, h, ax, ay, fw, fd))
-         for name, sheet, x, y, w, h, ax, ay, fw, fd in SPRITES]
+         for name, sheet, x, y, w, h, ax, ay, fw, fd in SPRITES if sheet != PORTRAIT_SHEET]
+# rendered by render_sprites.py (portraits) — build.py packs these into portraits.png, not the atlas
+PORTRAIT_TASKS = [(name, 'portrait_frame', (sheet, SHEETS[sheet], x, y, w, h, ax, ay, fw, fd))
+                  for name, sheet, x, y, w, h, ax, ay, fw, fd in SPRITES if sheet == PORTRAIT_SHEET]
+PORTRAIT_NAMES = {t[0] for t in PORTRAIT_TASKS}
 
 OVERRIDE_IDS = {m.group('id') for m in (_ANIM.match(t[0]) for t in TASKS) if m}
 OVERRIDE_NAMES = {t[0] for t in TASKS}

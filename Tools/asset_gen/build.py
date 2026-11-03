@@ -33,7 +33,7 @@ PAD = 4
 GROUPS = {
     # 'blender' last: sprites rendered from the 3D assets replace procedural ones of the same name
     'atlas': ('characters', 'monsters', 'props', 'blender'),
-    'portraits': ('portraits',),
+    'portraits': ('portraits', 'blender'),
     'tex': ('ground',),
 }
 
@@ -61,6 +61,8 @@ def collect_tasks():
         for mod_name in modules:
             mod = importlib.import_module(mod_name)
             table = {'props': 'PROP_TASKS', 'ground': 'TEX_TASKS'}.get(mod_name, 'TASKS')
+            if group == 'portraits' and mod_name == 'blender':
+                table = 'PORTRAIT_TASKS'
             for entry in getattr(mod, table):
                 name, fn, args = entry[0], entry[1], entry[2]
                 kwargs = entry[3] if len(entry) > 3 else {}
@@ -68,6 +70,9 @@ def collect_tasks():
     # Blender-rendered sets win over the procedural drawings (whole animation sets, not frame by frame)
     blender = importlib.import_module('blender')
     tasks = [t for t in tasks if t['group'] != 'atlas' or t['module'] == 'blender' or not blender.overrides(t['name'])]
+    # same for dialogue portraits: a 3D bust replaces the 2D portrait with the same key
+    tasks = [t for t in tasks if t['group'] != 'portraits' or t['module'] == 'blender'
+             or t['name'] not in blender.PORTRAIT_NAMES]
     return tasks
 
 

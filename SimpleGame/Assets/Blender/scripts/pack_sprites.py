@@ -76,7 +76,9 @@ def main():
     groups = {}
     for fr in frames:
         img, anchor = load_frame(fr)
-        groups.setdefault(group_of(fr["name"]), []).append((fr["name"], img, anchor, (fr["fw"], fr["fd"])))
+        # 초상화처럼 frames.json 에 sheet 가 적힌 프레임은 그 시트로 간다
+        g = fr.get("sheet") or group_of(fr["name"])
+        groups.setdefault(g, []).append((fr["name"], img, anchor, (fr["fw"], fr["fd"])))
 
     sheets, sprites = {}, []
     for g in sorted(groups):

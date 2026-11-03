@@ -38,7 +38,7 @@
 | 카테고리 | 파츠 |
 |---|---|
 | Head | `head_base` (머리·귀·목·코, `Skin_*` 로 피부색) |
-| Face | `face_basic`(눈·눈썹·볼터치·입), `face_smile`(눈웃음) |
+| Face | `face_basic`(눈·눈썹·볼터치·입), `face_smile`(눈웃음), `face_happy`(활짝 웃음), `face_worried`(처진 눈썹·물결 입·식은땀) — 뒤의 둘은 대화 초상화 표정용 |
 | Hair | `hair_short`, `hair_messy`, `hair_long`, `hair_bob`, `hair_perm`(뽀글이 파마), `hair_bald`(옆머리만) |
 | Top | `top_tee`, `top_cardigan`, `top_jacket`, `top_vest_shirt`(조끼+넥타이), `top_apron`, `top_overalls` |
 | Arms | `arms_long`(긴소매), `arms_short`(반소매) — 손 포함 |
