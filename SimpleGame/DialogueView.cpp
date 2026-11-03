@@ -18,9 +18,9 @@ namespace
 		{ "sohee", L"한소희", L"소희", "sohee", Color::Rgb(70, 136, 98) },
 		{ "deokbae", L"김덕배", L"덕배", "deokbae", Color::Rgb(162, 110, 52) },
 		{ "sunja", L"정순자 할머니", L"순자 할머니", "sunja", Color::Rgb(196, 98, 138) },
-		{ "kid", L"동네 꼬마 민준", L"민준", "", Color::Rgb(200, 84, 66) },
-		{ "woman", L"이웃 주민 지영", L"지영", "", Color::Rgb(108, 88, 152) },
-		{ "man", L"우체부 박씨", L"박씨", "", Color::Rgb(80, 124, 92) },
+		{ "kid", L"동네 꼬마 민준", L"민준", "kid", Color::Rgb(200, 84, 66) },
+		{ "woman", L"이웃 주민 지영", L"지영", "woman", Color::Rgb(108, 88, 152) },
+		{ "man", L"우체부 박씨", L"박씨", "man", Color::Rgb(80, 124, 92) },
 	};
 
 	const wchar_t* ToneLabel(const std::string& tone)
