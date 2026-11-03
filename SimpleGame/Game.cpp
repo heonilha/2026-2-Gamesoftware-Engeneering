@@ -44,6 +44,8 @@ void Game::SaveProgress()
 {
 	if (!m_SaveEnabled || !m_Ready || !InPlay())
 		return;
+	if (const WorldScene* world = dynamic_cast<const WorldScene*>(m_Scene.get()))
+		world->SaveWorld();
 	if (SaveData::Save(m_Ctx.player))
 	{
 		JsonWriter e = m_Ctx.monitor.BeginEvent("save.write");

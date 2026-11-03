@@ -107,10 +107,14 @@ WorldScene::WorldScene(GameContext& ctx, bool newGame)
 
 	m_Dialogue.onShow = [this](const DialogueNode& node) { OnDialogueShow(node); };
 	m_Dialogue.onChoose = [this](const DialogueChoice& c) { OnDialogueChoose(c); };
+	// continuing: the villages remember the dead, the stories and the player's first words
+	const bool restored = !newGame && LoadWorld();
 
 	WorldView::Follow(m_Cam, Me().x, Me().y, 0.f, true);
 	if (newGame)
 		m_Toasts.Push(L"햇살마을에 오신 걸 환영합니다! 이웃에게 SPACE로 말을 걸어 보세요", GOLD, ctx.atlas.Find("heart"));
+	else if (restored)
+		m_Toasts.Push(L"마을 사람들은 지난 일을 기억하고 있습니다", Color::Rgb(206, 180, 255));
 	m_Toasts.Push(L"J 키 또는 마우스 왼쪽 버튼으로 공격합니다", GOLD, ctx.atlas.Find("icon_sword"));
 	m_Toasts.Push(L"마을 밖 들판에서 몬스터를 쓰러뜨려 Lv." + std::to_wstring(m_GoalLevel) + L"까지 성장하세요", Color::Rgb(176, 244, 120), m_Gem);
 }

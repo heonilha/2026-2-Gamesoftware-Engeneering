@@ -164,6 +164,9 @@
     <ClCompile Include="WorldPk.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="WorldSave.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="WorldScene.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

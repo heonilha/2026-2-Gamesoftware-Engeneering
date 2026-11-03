@@ -96,6 +96,87 @@ const std::vector<std::wstring>& RumorDB::Chatter(const std::string& mood) const
 }
 
 // ---------------------------------------------------------------------------
+// save game
+// ---------------------------------------------------------------------------
+void RumorSystem::Save(std::ostream& out) const
+{
+	for (const Rumor& r : m_Rumors)
+	{
+		out << "rumor	" << r.id << '	' << r.root << '	' << r.fact.type << '	' << r.fact.subject << '	'
+			<< r.fact.subjectIsPlayer << '	' << r.subjectKnown << '	' << r.misattributed << '	' << r.exaggeration << '	'
+			<< r.origin << '	' << r.fact.village << '	' << r.fact.count << '	' << r.born << '	' << r.lastReinforced << '	'
+			<< r.heat << '	' << TextUtil::WideToUtf8(r.fact.subjectName) << '	' << TextUtil::WideToUtf8(r.fact.victimName)
+			<< '	' << TextUtil::WideToUtf8(r.fact.placeName) << '
+';
+	}
+	for (size_t n = 0; n < m_Beliefs.size(); ++n)
+		for (const Belief& b : m_Beliefs[n])
+			out << "belief	" << n << '	' << b.rumor << '	' << b.belief << '	' << b.heardAt << '	' << b.witnessed << '
+';
+	out << "rumorstats	" << m_Retellings << '	' << m_Distortions << '
+';
+}
+
+void RumorSystem::BeginLoad()
+{
+	m_Rumors.clear();
+	for (std::vector<Belief>& bs : m_Beliefs)
+		bs.clear();
+	m_Retellings = m_Distortions = 0;
+}
+
+bool RumorSystem::LoadLine(const std::vector<std::string>& f)
+{
+	if (f.empty())
+		return false;
+	auto I = [&](size_t i) { return i < f.size() ? std::atoi(f[i].c_str()) : 0; };
+	auto D = [&](size_t i) { return i < f.size() ? std::atof(f[i].c_str()) : 0.0; };
+	auto W = [&](size_t i) { return i < f.size() ? TextUtil::Utf8ToWide(f[i]) : std::wstring(); };
+	if (f[0] == "rumor")
+	{
+		const RumorDef* def = m_DB ? m_DB->Find(f.size() > 3 ? f[3] : "") : nullptr;
+		if (!def || I(1) != (int)m_Rumors.size())
+			return true;   // unknown type or out of order: skip it (later ids would be off, see beliefs)
+		Rumor r;
+		r.id = I(1);
+		r.root = std::min(I(2), r.id);
+		r.def = def;
+		r.fact.type = f[3];
+		r.fact.subject = I(4);
+		r.fact.subjectIsPlayer = I(5) != 0;
+		r.subjectKnown = I(6) != 0;
+		r.misattributed = I(7) != 0;
+		r.exaggeration = I(8);
+		r.origin = I(9) < (int)m_Villages.size() ? I(9) : -1;
+		r.fact.village = I(10) < (int)m_Villages.size() ? I(10) : -1;
+		r.fact.count = std::max(1, I(11));
+		r.born = D(12);
+		r.lastReinforced = D(13);
+		r.heat = (float)D(14);
+		r.fact.subjectName = W(15);
+		r.fact.victimName = W(16);
+		r.fact.placeName = W(17);
+		m_Rumors.push_back(r);
+		return true;
+	}
+	if (f[0] == "belief")
+	{
+		const int npc = I(1), rumor = I(2);
+		if (npc >= 0 && npc < (int)m_Beliefs.size() && rumor >= 0 && rumor < (int)m_Rumors.size() &&
+			(int)m_Beliefs[npc].size() < MAX_BELIEFS)
+			m_Beliefs[npc].push_back({ rumor, (float)D(3), D(4), I(5) != 0 });
+		return true;
+	}
+	if (f[0] == "rumorstats")
+	{
+		m_Retellings = I(1);
+		m_Distortions = I(2);
+		return true;
+	}
+	return false;
+}
+
+// ---------------------------------------------------------------------------
 // simulation
 // ---------------------------------------------------------------------------
 void RumorSystem::Init(const RumorDB* db, const std::vector<RumorVillage>& villages, int npcCount, uint32_t seed)

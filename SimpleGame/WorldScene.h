@@ -34,6 +34,13 @@ public:
 	const char* MonitorName() const override { return "world"; }
 	void ReportZones(JsonWriter& w) const override;
 
+	// World state that outlives a session (save/world.txt, beside the player's save/save.txt):
+	// villagers (who they are, alive or not, what they remember), rumors and beliefs, visited
+	// villages, opened chests, where the player stood. See WorldSave.cpp.
+	static const char* WORLD_SAVE_PATH;
+	bool SaveWorld() const;
+	bool LoadWorld();
+
 private:
 	// shared by WorldScene.cpp, WorldPk.cpp and WorldNpc.cpp
 	static constexpr float TILE_PX = 45.25f;        // one world unit on the unsquashed ground plane (px)

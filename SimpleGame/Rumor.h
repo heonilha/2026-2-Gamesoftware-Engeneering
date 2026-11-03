@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <ostream>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -144,6 +145,13 @@ public:
 	const RumorVillage& VillageInfo(int v) const { return m_Villages[v]; }
 	int Retellings() const { return m_Retellings; }
 	int Distortions() const { return m_Distortions; }
+
+	// Save game: "rumor", "belief" and "rumorstats" lines (tab separated, UTF-8). Rumor ids are
+	// their order, so Load must see them in the order Save wrote them.
+	void Save(std::ostream& out) const;
+	void BeginLoad();                                   // forget everything before reading lines
+	bool LoadLine(const std::vector<std::string>& f);   // false: not a rumor-system line
+	void EndLoad() { ComputeMoods(); }
 
 private:
 	int NewRumor(const RumorDef* def, const RumorFact& fact, int origin, double now);
