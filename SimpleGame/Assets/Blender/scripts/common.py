@@ -49,6 +49,8 @@ PALETTE = {
     "Cloth_Charcoal": ("#3b3b44", 0.85),
     "Cloth_Khaki":  ("#b39d72", 0.85),
     "Cloth_Lilac":  ("#a98fc7", 0.8),
+    "Cloth_Jade":   ("#bfe0d2", 0.85),
+    "Lacquer_Black": ("#26252c", 0.35),
     "Leather":      ("#5b3a26", 0.6),
     "Rubber":       ("#2e2e33", 0.7),
     "Straw":        ("#e8c46a", 0.9),

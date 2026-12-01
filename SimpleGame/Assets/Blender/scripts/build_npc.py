@@ -262,6 +262,42 @@ def p_top_apron(b):
         b.cube("Cloth_Green", (0.08 * sx, 0.0, 0.79), (0.02, 0.21, 0.02), bone="chest")
 
 
+def p_top_plaid_jacket(b):
+    """빨강-검정 체크 작업 재킷."""
+    import math
+    _torso(b, "Cloth_Red", 0.165)
+    b.cube("Cloth_Charcoal", (0, -0.112, 0.67), (0.07, 0.02, 0.24), bone=torso_w)
+    r_at = lambda z: 0.165 + (0.13 - 0.165) * (z - 0.44) / 0.36  # noqa: E731
+    for z in (0.5, 0.6, 0.7):
+        b.cyl("Cloth_Charcoal", (0, 0, z), r_at(z) + 0.004, depth=0.028, scale=(1, 0.74, 1), seg=10, bone=torso_w)
+    for i in range(8):
+        a = math.radians(i * 45 + 22.5)
+        r = r_at(0.62) + 0.004
+        b.cube("Cloth_Charcoal", (r * math.sin(a), -r * math.cos(a) * 0.74, 0.62), (0.022, 0.006, 0.34),
+               rot=(0, 0, math.degrees(a)), bone=torso_w)
+    for _, sx in SIDES:
+        b.cube("Cloth_Charcoal", (0.05 * sx, -0.117, 0.75), (0.05, 0.02, 0.09), rot=(0, 25 * sx, 0), bone="chest")
+
+
+def p_top_vest_belly(b):
+    """조끼 + 넥타이에 배가 나온 체형 (상단 주인)."""
+    p_top_vest_shirt(b)
+    b.sphere("Cloth_Brown", (0, -0.045, 0.56), (0.15, 0.115, 0.13), seg=10, rings=7, bone="spine")
+    for z in (0.6, 0.53):
+        b.sphere("Gold", (0.03, -0.163 + (0.6 - z) * 0.1, z), 0.011, seg=6, rings=4, bone="spine")
+
+
+def p_top_durumagi(b):
+    """두루마기 — 무릎 아래까지 내려오는 긴 겉옷, 흰 동정과 고름."""
+    m = "Cloth_Jade"
+    _torso(b, m, 0.165)
+    b.cyl(m, (0, 0, 0.29), 0.235, 0.165, depth=0.36, scale=(1, 0.86, 1), seg=12, bone="hips")
+    b.cyl("Cloth_White", (0, 0, 0.8), 0.088, 0.08, depth=0.03, seg=10, bone="chest")
+    b.cube("Cloth_White", (0.015, -0.113, 0.71), (0.03, 0.02, 0.18), rot=(0, 32, 0), bone=torso_w)
+    for sx in (1, -1):
+        b.cube("Cloth_Navy", (0.055 + 0.015 * sx, -0.12, 0.6), (0.02, 0.012, 0.2), rot=(0, 8 * sx, 0), bone=torso_w)
+
+
 def p_top_overalls(b):
     _torso(b, "Cloth_Cream")
     b.cyl("Cloth_Denim", (0, 0, 0.51), 0.162, 0.158, depth=0.14, scale=(1, 0.75, 1), seg=10, bone="hips")
@@ -420,6 +456,52 @@ def p_acc_hairpin(b):
     b.cube("Cloth_Yellow", (x, face_y(x, z, 0.03), z), (0.07, 0.015, 0.025), rot=(0, -25, 0), bone="head")
 
 
+def p_acc_beard(b):
+    """턱선을 따라 난 짧은 수염 + 콧수염 (벌목 반장)."""
+    m = "Hair_Black"
+    for i in range(9):
+        x = -0.17 + i * 0.0425
+        z = 0.885 - (0.17 - abs(x)) * 0.22 + abs(x) * 0.12
+        b.sphere(m, (x, face_y(x, z, 0.006), z), (0.042, 0.03, 0.036), seg=6, rings=4, bone="head")
+    for _, sx in SIDES:
+        b.sphere(m, (0.215 * sx, face_y(0.215 * sx, 0.96, 0.012), 0.96), (0.03, 0.04, 0.05), seg=6, rings=4,
+                 bone="head")
+        b.cube(m, (0.028 * sx, face_y(0.028, 0.938, -0.004), 0.938), (0.05, 0.014, 0.016), rot=(0, -12 * sx, 0),
+               bone="head")
+
+
+def p_acc_goatee(b):
+    """길게 늘어뜨린 흰 턱수염 + 팔자 콧수염 (서당 훈장)."""
+    m = "Hair_Grey"
+    b.cyl(m, (0, face_y(0, 0.86, 0.018), 0.79), 0.0, 0.055, depth=0.17, rot=(-12, 0, 0), seg=6, bone="head")
+    for _, sx in SIDES:
+        b.cube(m, (0.03 * sx, face_y(0.03, 0.936, -0.004), 0.93), (0.055, 0.014, 0.014), rot=(0, 22 * sx, 0),
+               bone="head")
+
+
+def p_acc_gat(b):
+    """갓 — 넓은 챙과 높은 원통 모자, 턱끈 구슬."""
+    m = "Lacquer_Black"
+    b.cyl(m, (0, 0.01, 1.25), 0.36, 0.35, depth=0.014, rot=(-4, 0, 0), seg=16, bone="head")
+    b.cyl(m, (0, 0.016, 1.322), 0.125, 0.112, depth=0.145, rot=(-4, 0, 0), seg=12, bone="head")
+    b.cyl(m, (0, 0.02, 1.396), 0.112, depth=0.01, seg=12, bone="head")
+    for _, sx in SIDES:
+        for k in range(6):
+            t = k / 5
+            x = sx * (0.268 - 0.04 * t)
+            z = 1.22 - 0.34 * t
+            b.sphere("Wood_Light", (x, -0.02 - 0.07 * t, z), 0.016, seg=6, rings=4, bone="head")
+
+
+def p_acc_axe_belt(b):
+    """허리띠 + 오른쪽 뒤 허리춤의 도끼 (머리 위로 꽂음)."""
+    b.cyl("Leather", (0, 0, 0.5), 0.165, 0.162, depth=0.035, scale=(1, 0.77, 1), seg=10, bone="hips")
+    b.cube("Gold", (0, -0.128, 0.5), (0.05, 0.01, 0.04), bone="hips")
+    b.cyl("Wood", (-0.14, 0.11, 0.45), 0.016, depth=0.36, rot=(0, 10, 0), seg=6, bone="hips")
+    b.cube("Metal_Dark", (-0.15, 0.13, 0.61), (0.03, 0.06, 0.07), bone="hips")
+    b.cube("Metal", (-0.15, 0.185, 0.61), (0.02, 0.05, 0.11), bone="hips")
+
+
 def p_weapon_sword(b):
     """오른손에 쥔 검 — 날은 정면(-Y)으로 향한다."""
     hx, hz = -0.205, 0.462
@@ -440,13 +522,16 @@ PARTS = {
     "Hair": {"hair_short": p_hair_short, "hair_messy": p_hair_messy, "hair_long": p_hair_long,
              "hair_bob": p_hair_bob, "hair_perm": p_hair_perm, "hair_bald": p_hair_bald},
     "Top": {"top_tee": p_top_tee, "top_cardigan": p_top_cardigan, "top_jacket": p_top_jacket,
-            "top_vest_shirt": p_top_vest_shirt, "top_apron": p_top_apron, "top_overalls": p_top_overalls},
+            "top_vest_shirt": p_top_vest_shirt, "top_apron": p_top_apron, "top_overalls": p_top_overalls,
+            "top_plaid_jacket": p_top_plaid_jacket, "top_vest_belly": p_top_vest_belly,
+            "top_durumagi": p_top_durumagi},
     "Arms": {"arms_long": p_arms_long, "arms_short": p_arms_short},
     "Legs": {"legs_pants": p_legs_pants, "legs_shorts": p_legs_shorts, "legs_skirt": p_legs_skirt},
     "Shoes": {"shoes_sneaker": p_shoes_sneaker, "shoes_boots": p_shoes_boots, "shoes_gomusin": p_shoes_gomusin},
     "Accessory": {"acc_straw_hat": p_acc_straw_hat, "acc_cap": p_acc_cap, "acc_glasses": p_acc_glasses,
                   "acc_backpack": p_acc_backpack, "acc_crossbag": p_acc_crossbag, "acc_hairpin": p_acc_hairpin,
-                  "weapon_sword": p_weapon_sword},
+                  "acc_beard": p_acc_beard, "acc_goatee": p_acc_goatee, "acc_gat": p_acc_gat,
+                  "acc_axe_belt": p_acc_axe_belt, "weapon_sword": p_weapon_sword},
 }
 LIB_DEFAULT = {"head_base", "face_basic", "hair_messy", "top_jacket", "arms_long", "legs_pants", "shoes_sneaker"}
 
@@ -489,6 +574,27 @@ PRESETS = {
         ("head_base", {}), ("face_basic", {}), ("hair_bob", {}), ("top_tee", {"Cloth_Yellow": "Cloth_Beige"}),
         ("arms_long", {"Cloth_Blue": "Cloth_Beige"}), ("legs_skirt", {}),
         ("shoes_gomusin", {"Cloth_White": "Cloth_Brown"})]),
+    # 다른 마을의 특별 NPC
+    "daeho": dict(scale=1.08, parts=[      # 솔바람 벌목 반장 강대호
+        ("head_base", skin("Skin_Tan")), ("face_basic", {}), ("hair_short", {}), ("acc_beard", {}),
+        ("top_plaid_jacket", {}), ("arms_long", {"Cloth_Blue": "Cloth_Red", **skin("Skin_Tan")}),
+        ("legs_pants", {"Cloth_Khaki": "Cloth_Brown"}), ("shoes_boots", {}), ("acc_axe_belt", {})]),
+    "malsun": dict(scale=0.96, parts=[     # 물안개 어부댁 오말순
+        ("head_base", skin("Skin_Warm")), ("face_smile", {"Hair_Grey": "Hair_Brown"}),
+        ("hair_perm", {"Hair_Lilac": "Hair_Brown"}),
+        ("top_apron", {"Cloth_Green": "Cloth_Blue", "Cloth_White": "Cloth_Cream"}),
+        ("arms_long", {"Cloth_Blue": "Cloth_Cream", **skin("Skin_Warm")}),
+        ("legs_pants", {"Cloth_Khaki": "Cloth_Pink"}), ("shoes_boots", {})]),
+    "geumbok": dict(scale=0.95, parts=[    # 장터 황금상단 주인 황금복
+        ("head_base", {}), ("face_smile", {"Hair_Grey": "Hair_Black"}), ("hair_short", {}), ("acc_glasses", {}),
+        ("top_vest_belly", {"Ribbon_Red": "Gold"}), ("arms_long", {"Cloth_Blue": "Cloth_White"}),
+        ("legs_pants", {"Cloth_Khaki": "Cloth_Brown"}),
+        ("shoes_sneaker", {"Cloth_White": "Leather", "Cloth_Red": "Leather"}), ("acc_crossbag", {})]),
+    "hunjang": dict(scale=1.0, parts=[     # 돌담 서당 훈장 권도윤
+        ("head_base", skin("Skin_Warm")), ("face_basic", {"Hair_Black": "Hair_Grey"}), ("hair_bald", {}),
+        ("acc_gat", {}), ("acc_goatee", {}), ("top_durumagi", {}),
+        ("arms_long", {"Cloth_Blue": "Cloth_Jade", **skin("Skin_Warm")}),
+        ("legs_pants", {"Cloth_Khaki": "Cloth_White"}), ("shoes_gomusin", {})]),
 }
 
 
@@ -703,7 +809,8 @@ def main():
 
     # 미리보기: 프리셋 줄세우기 (라이브러리는 숨김)
     lib_c.hide_render = True
-    render_preview("npc_presets", target=(3.8, 0, 0.6), dist=10, ortho=6.2, res=(1400, 900))
+    mid = 1.0 + (len(PRESETS) - 1) * 0.4
+    render_preview("npc_presets", target=(mid, 0, 0.6), dist=12, ortho=len(PRESETS) * 0.62 + 1.2, res=(1600, 900))
     # 동작 확인용 시트: player 한 명에 각 동작 대표 프레임
     for c in presets_c.children:
         c.hide_render = c.name != "NPC_player"

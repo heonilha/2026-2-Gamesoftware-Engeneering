@@ -40,16 +40,17 @@
 | Head | `head_base` (머리·귀·목·코, `Skin_*` 로 피부색) |
 | Face | `face_basic`(눈·눈썹·볼터치·입), `face_smile`(눈웃음), `face_happy`(활짝 웃음), `face_worried`(처진 눈썹·물결 입·식은땀) — 뒤의 둘은 대화 초상화 표정용 |
 | Hair | `hair_short`, `hair_messy`, `hair_long`, `hair_bob`, `hair_perm`(뽀글이 파마), `hair_bald`(옆머리만) |
-| Top | `top_tee`, `top_cardigan`, `top_jacket`, `top_vest_shirt`(조끼+넥타이), `top_apron`, `top_overalls` |
+| Top | `top_tee`, `top_cardigan`, `top_jacket`, `top_vest_shirt`(조끼+넥타이), `top_apron`, `top_overalls`, `top_plaid_jacket`(체크 재킷), `top_vest_belly`(조끼+배), `top_durumagi`(두루마기) |
 | Arms | `arms_long`(긴소매), `arms_short`(반소매) — 손 포함 |
 | Legs | `legs_pants`, `legs_shorts`, `legs_skirt` |
 | Shoes | `shoes_sneaker`, `shoes_boots`(장화), `shoes_gomusin`(고무신) |
-| Accessory | `acc_straw_hat`(밀짚모자), `acc_cap`, `acc_glasses`, `acc_backpack`, `acc_crossbag`, `acc_hairpin`, `weapon_sword` |
+| Accessory | `acc_straw_hat`(밀짚모자), `acc_cap`, `acc_glasses`, `acc_backpack`, `acc_crossbag`, `acc_hairpin`, `acc_beard`(턱수염), `acc_goatee`(흰 수염), `acc_gat`(갓), `acc_axe_belt`(허리띠+도끼), `weapon_sword` |
 
 본: `root, hips, spine, chest, neck, head, upper_arm/forearm/hand.L/R, thigh/shin/foot.L/R`
 
 프리셋 (`export/npc_*.glb`, 기존 2D 인물과 같은 차림):
 `player`, `sunja`(할머니), `deokbae`(농부), `sohee`, `elder`(이장님), `kid`(0.82배), `man`, `woman`
+특별 NPC(다른 마을): `daeho`(솔바람 벌목 반장), `malsun`(물안개 어부댁), `geumbok`(장터 상단 주인), `hunjang`(돌담 서당 훈장)
 
 새 NPC 만들기 (Blender): `NPC_Rig` 를 복제(Alt+D) → 파츠 오브젝트를 복제해 새 리그의 자식으로 두고 Armature 모디파이어의 Object 를 새 리그로 지정 → 필요하면 머티리얼 교체.
 스크립트로 만들려면 `scripts/build_npc.py` 의 `PRESETS` 에 한 줄 추가하고 다시 빌드하면 됩니다.

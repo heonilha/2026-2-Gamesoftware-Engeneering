@@ -225,7 +225,10 @@ VILLAGERS = {
                ("top_jacket", {"Cloth_Blue": "Cloth_Green"}), ("arms_long", {"Cloth_Blue": "Cloth_Green"}),
                ("legs_pants", {"Cloth_Khaki": "Cloth_Beige"}), ("shoes_sneaker", {})]),
 }
-PRESET_IDS = ["player", "elder", "sohee", "deokbae", "sunja", "kid", "man", "woman"]
+PRESET_IDS = ["player", "elder", "sohee", "deokbae", "sunja", "kid", "man", "woman",
+              "daeho", "malsun", "geumbok", "hunjang"]          # 뒤의 넷: 다른 마을 특별 NPC
+# 인자로 id 를 주면 그 인물만 렌더 (예: -- daeho portraits  → daeho 의 월드 스프라이트와 초상화)
+PICK = [c for c in PRESET_IDS if c in ONLY]
 
 IDLE_FRAMES = (1, 16, 31, 46)                       # Idle is 61 frames
 WALK_FRAMES = (1, 5, 9, 13, 17, 21, 25, 29)         # Walk is a 32 frame cycle
@@ -283,8 +286,8 @@ def render_npcs():
     s, cam = setup_scene(300, 300)
     lib_rig = bpy.data.objects["NPC_Rig"]
     parts = {ob.name: ob for ob in lib_rig.children}
-    if wanted("presets"):
-        for cid in PRESET_IDS:
+    if wanted("presets") or PICK:
+        for cid in PICK or PRESET_IDS:
             render_character(cam, bpy.data.objects[f"NPC_{cid}"], cid, attack=cid == "player")
     if wanted("villagers"):
         for vid, spec in VILLAGERS.items():
@@ -295,7 +298,8 @@ def render_npcs():
 # ---------------------------------------------------------------- dialogue portraits
 # 대화창 초상화: 프리셋 NPC 의 정면 상반신. 이름은 <id>_<표정>, 기준점은 아래 가운데.
 # 표정은 얼굴 파츠를 갈아 끼운다. normal 은 프리셋 원래 얼굴(이장님·순자 할머니는 원래 눈웃음).
-PORTRAIT_IDS = ["elder", "sohee", "deokbae", "sunja", "kid", "woman", "man"]
+PORTRAIT_IDS = ["elder", "sohee", "deokbae", "sunja", "kid", "woman", "man",
+                "daeho", "malsun", "geumbok", "hunjang"]
 PORTRAIT_FACES = {"happy": "face_happy", "worried": "face_worried"}
 PORTRAIT_PX = 480.0 * SS          # pixels per world unit at scale 1 (old 2D portraits are ~300x380)
 PORTRAIT_RES = (440 * SS, 400 * SS)
@@ -322,7 +326,7 @@ def render_portraits():
     cam_dir = Vector((0.0, -1.0, math.tan(math.radians(6)))).normalized()
     sun = bpy.data.objects["SpriteSun"]
     sun.rotation_euler = (math.radians(50), math.radians(-28), 0.0)
-    for cid in PORTRAIT_IDS:
+    for cid in [c for c in PORTRAIT_IDS if c in PICK] or PORTRAIT_IDS:
         rig = bpy.data.objects[f"NPC_{cid}"]
         objs = descendants(rig)
         face = next(o for o in objs if o.name.startswith(f"{cid}_face_"))
@@ -489,7 +493,7 @@ def render_houses():
 
 def main():
     os.makedirs(FRAMES_DIR, exist_ok=True)
-    if wanted("presets") or wanted("villagers"):
+    if wanted("presets") or wanted("villagers") or PICK:
         render_npcs()
     if wanted("portraits"):
         render_portraits()
