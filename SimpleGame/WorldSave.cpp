@@ -47,6 +47,10 @@ bool WorldScene::SaveWorld() const
 		out << "worldsave\t" << WORLD_SAVE_VERSION << '\t' << m_Layout.seed << '\t' << m_Npcs.size() << '\n';
 		out << "time\t" << m_Time << '\n';
 		out << "eventt\t" << m_EventT << '\n';
+		out << "clock\t" << m_Day << '\t' << m_Clock << '\n';
+		for (size_t q = 0; q < m_Quests.size(); ++q)
+			if (m_Quests[q].state != QUEST_NONE)
+				out << "quest\t" << m_Def.quests[q].id << '\t' << m_Quests[q].state << '\t' << m_Quests[q].progress << '\n';
 		if (Alive(Me()))
 			out << "player\t" << Me().x << '\t' << Me().y << '\n';
 		out << "visited";
@@ -128,6 +132,20 @@ bool WorldScene::LoadWorld()
 			m_Time = F(1);
 		else if (key == "eventt")
 			m_EventT = std::max(1.f, F(1));
+		else if (key == "clock" && f.size() >= 3)
+		{
+			m_Day = std::max(1, I(1));
+			m_Clock = std::min(std::max(0.f, F(2)), m_Def.dayLength - 0.01f);
+		}
+		else if (key == "quest" && f.size() >= 4)
+		{
+			const int q = m_Def.FindQuest(f[1]);
+			if (q >= 0)
+			{
+				m_Quests[q].state = std::min(std::max(I(2), (int)QUEST_NONE), (int)QUEST_DONE);
+				m_Quests[q].progress = std::max(0, I(3));
+			}
+		}
 		else if (key == "player" && f.size() >= 3)
 		{
 			const float x = F(1), y = F(2);

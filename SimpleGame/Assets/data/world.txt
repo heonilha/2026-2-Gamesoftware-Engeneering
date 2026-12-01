@@ -15,8 +15,17 @@
 #   carriers / guards: 행상(마을 사이를 오가며 소문을 옮김) / 자경단 수
 #   gossip: 수다 빈도 0~1, distort: 소문 부풀림·오인 확률 0~1, memory: 소문 망각 반감기 배수
 #   safety / cheer / trust: 기본 분위기 (안전감 / 활기 / 외지인 신뢰, 0~100)
+#   special: id | 외형[,대체 외형] | 방식 | 자리
+#            특별 NPC(대사 노드 <id>_greet 등이 있는 인물, 절대 공격 불가). 외형은 앞에서부터 아틀라스에 있는 것을 쓴다.
+#            방식: post(낮에는 자리를 지킴) | wander(마을을 돌아다님) | carrier(마을 사이를 오감)
+#            자리: hall | shop | farm | pavilion (햇살마을) | plaza | work | house:<집 스프라이트>
+#
+# [world] 의 id 는 세이브 키("core:<id>"), day_length 는 게임 속 하루의 실제 초, start_hour 는 새 게임 시작 시각
 
 [world]
+id: haetsal
+day_length: 720
+start_hour: 8
 size: 288
 seed: 20261021
 residents: 20
@@ -37,6 +46,13 @@ radius: 17
 theme: farm
 houses: house_blue, house_orange, house_red, house_green, house_blue, house_orange, house_red, house_green
 looks: farmer_a, farmer_b, farmer_c, elder_a, elder_b, kid_a, kid_b, young_a, young_b, young_d, merchant_b
+special: elder | elder | post | hall
+special: sohee | sohee | post | shop
+special: deokbae | deokbae | post | farm
+special: sunja | sunja | post | pavilion
+special: kid | kid | wander
+special: woman | woman | wander
+special: man | man | carrier
 carriers: 1
 guards: 2
 gossip: 0.55
@@ -54,6 +70,7 @@ radius: 15
 theme: forest
 houses: house_log, house_log2, house_log, house_log2, house_log, house_green, house_log2, house_log
 looks: wood_a, wood_b, elder_b, elder_d, young_d, kid_c, farmer_c, young_b
+special: daeho | daeho, wood_a | post | work
 carriers: 1
 guards: 2
 gossip: 0.3
@@ -71,6 +88,7 @@ radius: 15
 theme: lake
 houses: house_fisher, house_fisher2, house_fisher, house_blue, house_fisher2, house_fisher, house_fisher2, house_fisher
 looks: fisher_a, fisher_b, fisher_c, elder_c, kid_a, young_a, young_c, merchant_b
+special: malsun | malsun, fisher_c | post | work
 carriers: 1
 guards: 2
 gossip: 0.8
@@ -88,6 +106,7 @@ radius: 16
 theme: market
 houses: shop_market, house_market, shop, house_market, house_red, shop_market, house_market, house_orange
 looks: merchant_a, merchant_b, merchant_c, young_a, young_b, young_c, young_d, kid_b, kid_c, elder_a
+special: geumbok | geumbok, merchant_a | post | house:shop_market
 carriers: 2
 guards: 2
 gossip: 0.75
@@ -105,6 +124,7 @@ radius: 15
 theme: stone
 houses: house_stone, house_stone2, hall_stone, house_stone, house_stone2, house_stone, house_stone2, house_stone
 looks: elder_a, elder_b, elder_c, elder_d, farmer_c, farmer_b, kid_c, young_c
+special: hunjang | hunjang, elder_b | post | house:hall_stone
 carriers: 1
 guards: 2
 gossip: 0.45

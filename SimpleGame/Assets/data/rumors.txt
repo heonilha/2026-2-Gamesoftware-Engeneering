@@ -170,6 +170,18 @@ witness: {place} 울타리 바로 앞까지 괴물들이 몰려왔어요! 간담
 hearsay: {place} 외곽에 괴물 무리가 들이닥쳤었대요.
 exaggerated: {place}에 괴물 떼가 {count} 마리나 몰려와 마을이 발칵 뒤집혔대!
 
+[rumor favor]
+valence: 0.6
+heat: 0.6
+safety: 3
+cheer: 6
+trust: 22
+exaggerates: true
+witness: {subject}이(가) {victim}의 부탁을 들어주는 걸 봤어요. 참 성실한 사람이더라고요.
+hearsay: {subject}이(가) {victim}의 일을 도와줬대요. {place}에서 칭찬이 자자해요.
+exaggerated: {subject}이(가) {place} 일을 도맡아 해결하고 다닌대요! 그런 사람이 또 없대요.
+unknown: 누군가 {victim}의 부탁을 들어줬대요.
+
 [chatter calm]
 line: 오늘도 별일 없네요. 이런 날이 제일 좋아요.
 line: 날씨가 좋아서 빨래가 잘 마르겠어요.

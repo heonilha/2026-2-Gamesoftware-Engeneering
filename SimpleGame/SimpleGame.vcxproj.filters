@@ -158,6 +158,9 @@
     <ClCompile Include="WorldHud.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="WorldLife.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="WorldNpc.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

@@ -69,8 +69,8 @@ bool WorldScene::InSafeZone(float x, float y) const
 
 bool WorldScene::CanAttack(const Actor& a, const Actor& t) const
 {
-	if (&a == &t || !Alive(a) || !Alive(t))
-		return false;
+	if (&a == &t || !Alive(a) || !Alive(t) || Hidden(t))
+		return false;                                        // asleep indoors
 	if (IsSpecial(t))
 		return false;                                        // story characters are never fair game
 	const bool fighting = a.foe == Index(t) && a.foeT > 0.f;

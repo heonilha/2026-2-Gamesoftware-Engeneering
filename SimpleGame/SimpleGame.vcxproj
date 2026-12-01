@@ -204,6 +204,7 @@
     <ClCompile Include="WorldData.cpp" />
     <ClCompile Include="WorldGen.cpp" />
     <ClCompile Include="WorldHud.cpp" />
+    <ClCompile Include="WorldLife.cpp" />
     <ClCompile Include="WorldNpc.cpp" />
     <ClCompile Include="WorldPk.cpp" />
     <ClCompile Include="WorldSave.cpp" />
@@ -220,6 +221,8 @@
   <ItemGroup>
     <None Include="Assets\data\rpg.txt" />
     <None Include="Assets\data\rumors.txt" />
+    <None Include="Assets\data\quests.txt" />
+    <None Include="Assets\data\schedule.txt" />
     <None Include="Assets\data\world.txt" />
     <None Include="Assets\dialogue.txt" />
     <None Include="Shaders\Fx.fs" />

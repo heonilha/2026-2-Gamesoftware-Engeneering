@@ -144,7 +144,14 @@ private:
 	};
 
 	enum class NpcRole { Farmer, Fisher, Merchant, Woodcutter, Elder, Kid, Guard, Youth, Carrier, Special };
-	enum class NpcTask { Idle, Walk, Chat, Talk, Flee, Defend, Travel };
+	enum class NpcTask { Idle, Walk, Chat, Talk, Flee, Defend, Travel, Sleep };
+	enum QuestStage { QUEST_NONE, QUEST_ACTIVE, QUEST_READY, QUEST_DONE };
+
+	struct QuestState
+	{
+		int state = QUEST_NONE;
+		int progress = 0;
+	};
 
 	// The villager side of an Actor: who they are, where they live, what they are doing.
 	struct Npc
@@ -160,6 +167,8 @@ private:
 		Vec2 post;                         // special NPCs: where they stay
 		Facing postFacing = Facing::Down;
 		bool stationary = false;           // special NPCs that never leave their post
+		bool indoors = false;              // asleep at home: not drawn, not talkable, not a witness
+		float bedHour = 22.f, wakeHour = 6.f;
 
 		NpcTask task = NpcTask::Idle;
 		float taskT = 0.f;                 // idle: time left; walking: give-up timer
@@ -278,6 +287,7 @@ private:
 	static bool Alive(const Actor& a) { return a.deadT < 0.f; }
 	bool IsNpc(const Actor& a) const { return a.kind == ActorKind::Npc; }
 	bool IsSpecial(const Actor& a) const { return a.npc >= 0 && m_Npcs[a.npc].special; }
+	bool Hidden(const Actor& a) const { return a.npc >= 0 && m_Npcs[a.npc].indoors; }
 	Vec2 RespawnPoint(float x, float y) const;
 
 	// ---- simulation (WorldScene.cpp)
@@ -348,6 +358,30 @@ private:
 	void UpdateVillageVisit(float dt);
 	Color RoleColor(NpcRole role) const;
 	std::wstring RoleLabel(NpcRole role) const;
+
+	// ---- a living village: clock, sleep, lamps, named neighbours, favours (WorldLife.cpp)
+	const char* RoleKey(NpcRole role) const;
+	float Hour() const;
+	int Phase() const;
+	float Darkness() const;
+	std::wstring ClockText() const;
+	void UpdateClock(float dt);
+	float AggroScale() const;
+	bool ShouldSleep(const Npc& n) const;
+	void AssignSleepHours(Npc& n);
+	void DrawNight();
+	Vec2 SpecialPost(int village, const std::string& post) const;
+	int SpawnSpecials(int village);
+	int NpcById(const std::string& id) const;
+	std::wstring SpeakerName(const std::string& id) const;
+	bool QuestAvailable(int q) const;
+	std::wstring QuestProgressText(int q) const;
+	void SetQuestState(int q, int state);
+	void AcceptQuest(int q);
+	void OnQuestKill(const MonsterDef& def, float x, float y);
+	void UpdateQuests(float dt);
+	void CompleteQuest(int q, int receiverNpc);
+	bool QuestTalk(int npcIdx, const std::string& followNode);
 
 	// ---- items, experience & feedback (WorldScene.cpp)
 	void UpdateDrops(float dt);
@@ -441,6 +475,11 @@ private:
 	float m_SuspectT = 0.f;
 	float m_OverheardCd = 0.f;
 	float m_EventT = 22.f;
+	float m_Clock = 0.f;          // seconds into the current in-game day
+	int m_Day = 1;
+	std::vector<Vec2> m_Lamps;
+	std::vector<QuestState> m_Quests;   // parallel to m_Def.quests
+	float m_QuestT = 0.f;
 
 	struct NavScratch
 	{

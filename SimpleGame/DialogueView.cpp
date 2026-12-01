@@ -21,6 +21,11 @@ namespace
 		{ "kid", L"동네 꼬마 민준", L"민준", "kid", Color::Rgb(200, 84, 66) },
 		{ "woman", L"이웃 주민 지영", L"지영", "woman", Color::Rgb(108, 88, 152) },
 		{ "man", L"우체부 박씨", L"박씨", "man", Color::Rgb(80, 124, 92) },
+		// the named neighbours of the other four villages
+		{ "daeho", L"벌목 반장 강대호", L"강 반장", "daeho", Color::Rgb(122, 92, 58) },
+		{ "malsun", L"어부댁 오말순", L"말순 아주머니", "malsun", Color::Rgb(64, 118, 172) },
+		{ "geumbok", L"황금상단 황금복", L"황 사장", "geumbok", Color::Rgb(176, 128, 52) },
+		{ "hunjang", L"서당 훈장 권도윤", L"훈장님", "hunjang", Color::Rgb(116, 104, 146) },
 	};
 
 	const wchar_t* ToneLabel(const std::string& tone)
@@ -34,6 +39,7 @@ namespace
 		if (tone == "shop") return L"상점";
 		if (tone == "talk") return L"대화";
 		if (tone == "close") return L"닫기";
+		if (tone == "quest") return L"부탁";
 		return L"무뚝뚝하게";
 	}
 
@@ -48,6 +54,7 @@ namespace
 		if (tone == "shop") return Color::Rgb(74, 158, 108);
 		if (tone == "talk") return Color::Rgb(86, 136, 206);
 		if (tone == "close") return Color::Rgb(112, 114, 128);
+		if (tone == "quest") return Color::Rgb(214, 156, 52);
 		return Color::Rgb(122, 124, 138);
 	}
 }
@@ -136,7 +143,9 @@ void DialogueView::Show(const DialogueNode* node)
 
 	const SpeakerInfo* sp = FindSpeaker(node->speaker);
 	const std::string portrait = (sp && sp->portrait[0]) ? sp->portrait : "";
-	const std::string key = portrait.empty() ? "" : portrait + "_" + node->face;
+	std::string key = portrait.empty() ? "" : portrait + "_" + node->face;
+	if (!key.empty() && !m_Ctx.portraits.Find(key))
+		key = m_Ctx.portraits.Find(portrait + "_normal") ? portrait + "_normal" : "";   // not rendered yet: plate only
 	const std::string prevSpeaker = m_PortraitKey.substr(0, m_PortraitKey.find('_'));
 	if (portrait != prevSpeaker)
 		m_PortraitT = 0.f;   // a new speaker slides in; a changed expression just swaps

@@ -104,6 +104,13 @@ WorldScene::WorldScene(GameContext& ctx, bool newGame)
 		m_World.SetObjectSprite(m_Layout.chestObjects[i], m_ChestClosed);   // the world outlives scenes
 	}
 	m_Visited.assign(m_Def.villages.size(), 0);
+	m_Quests.assign(m_Def.quests.size(), QuestState());
+	m_Clock = std::fmod(m_Def.startHour, 24.f) / 24.f * m_Def.dayLength;
+	// street lamps light up at night
+	if (const Sprite* lamp = ctx.atlas.Find("lamp"))
+		for (const WorldObject& o : m_World.Objects())
+			if (o.sprite == lamp)
+				m_Lamps.push_back({ o.x, o.y });
 
 	m_Dialogue.onShow = [this](const DialogueNode& node) { OnDialogueShow(node); };
 	m_Dialogue.onChoose = [this](const DialogueChoice& c) { OnDialogueChoose(c); };
@@ -383,7 +390,9 @@ void WorldScene::UpdateWorld(float dt)
 			}
 		}
 	}
+	UpdateClock(dt);
 	NpcSocial(dt);
+	UpdateQuests(dt);
 	UpdateRumors(dt);
 	UpdateVillageEvents(dt);
 	UpdateVillageVisit(dt);
@@ -787,6 +796,7 @@ void WorldScene::KillMonster(Monster& m, int killer)
 		return;
 	}
 	++m_Kills[def.id];
+	OnQuestKill(def, m.x, m.y);
 
 	JsonWriter e = m_Ctx.monitor.BeginEvent("monster.killed");
 	e.Field("zone", WILDS_ZONE).Field("monster", def.id).Field("monster_name", def.name)
@@ -1052,11 +1062,12 @@ void WorldScene::UpdateMonster(Monster& m, float dt)
 		m.target = -1;
 	if (m.target < 0 && (m.state == MState::Idle || m.state == MState::Wander))
 	{
-		float bestSq = def.aggro * def.aggro;
-		const int c0x = std::max(0, (int)std::floor((m.x - def.aggro) / World::CHUNK));
-		const int c1x = std::min(m_GridN - 1, (int)std::floor((m.x + def.aggro) / World::CHUNK));
-		const int c0y = std::max(0, (int)std::floor((m.y - def.aggro) / World::CHUNK));
-		const int c1y = std::min(m_GridN - 1, (int)std::floor((m.y + def.aggro) / World::CHUNK));
+		const float aggroR = def.aggro * AggroScale();   // farther at night
+		float bestSq = aggroR * aggroR;
+		const int c0x = std::max(0, (int)std::floor((m.x - aggroR) / World::CHUNK));
+		const int c1x = std::min(m_GridN - 1, (int)std::floor((m.x + aggroR) / World::CHUNK));
+		const int c0y = std::max(0, (int)std::floor((m.y - aggroR) / World::CHUNK));
+		const int c1y = std::min(m_GridN - 1, (int)std::floor((m.y + aggroR) / World::CHUNK));
 		for (int gy = c0y; gy <= c1y; ++gy)
 		{
 			for (int gx = c0x; gx <= c1x; ++gx)
@@ -1065,7 +1076,7 @@ void WorldScene::UpdateMonster(Monster& m, float dt)
 				{
 					const Actor& a = m_Actors[ai];
 					const float dx = a.x - m.x, dy = a.y - m.y;
-					if (std::fabs(dx) > def.aggro || std::fabs(dy) > def.aggro || !Alive(a) || IsSpecial(a))
+					if (std::fabs(dx) > aggroR || std::fabs(dy) > aggroR || !Alive(a) || IsSpecial(a) || Hidden(a))
 						continue;
 					const float dSq = dx * dx + dy * dy;
 					if (dSq < bestSq)
@@ -1110,7 +1121,7 @@ void WorldScene::UpdateMonster(Monster& m, float dt)
 		m.z = 0.f;
 		m.hopT = 0.f;
 	};
-	auto aggro = [&]() { return playerAlive && dist < def.aggro; };
+	auto aggro = [&]() { return playerAlive && dist < def.aggro * AggroScale(); };
 
 	switch (m.state)
 	{
@@ -1641,7 +1652,7 @@ void WorldScene::Render()
 	for (size_t i = 0; i < m_Actors.size(); ++i)
 	{
 		const Actor& ac = m_Actors[i];
-		if (!ac.local && ac.deadT > 1.3f)
+		if ((!ac.local && ac.deadT > 1.3f) || Hidden(ac))
 			continue;   // dissolved; waiting to respawn
 		if (!inView(ac.x, ac.y))
 			continue;
@@ -1735,6 +1746,7 @@ void WorldScene::Render()
 
 	WorldView::DrawWorld(m_Ctx, m_World, m_Cam, actors, WORLD_TINT, [this]() { DrawGroundEffects(); });
 	DrawTopEffects();
+	DrawNight();
 	DrawWorldUi();
 	DrawHud();
 	r->Flush();
@@ -2161,6 +2173,31 @@ void WorldScene::SetupDebug(int scene)
 		simulate(20.f);
 		m_BannerVillage = v;
 		m_BannerT = 1.5f;
+		break;
+	}
+	case 14: // night in the hub: lamps, darkness, most villagers asleep indoors, guards on watch
+	{
+		m_Clock = 21.5f / 24.f * m_Def.dayLength;
+		for (Npc& n : m_Npcs)
+			n.taskT = 0.f;      // everyone reconsiders right away: bedtime
+		simulate(40.f);
+		const Vec2 c = m_Layout.villages[0].center;
+		placeAt(c.x + 2.f, c.y + 3.f, Facing::Up);
+		break;
+	}
+	case 15: // a favour: the village head of Haetsal asks the player for help
+	{
+		const int elder = NpcById("elder");
+		if (elder >= 0)
+		{
+			Npc& n = m_Npcs[elder];
+			n.greeted = true;
+			placeAt(n.post.x - 0.4f, n.post.y + 1.6f, Facing::Up);
+			m_TalkNpc = elder;
+			QuestTalk(elder, "elder_again");
+			for (int i = 0; i < 40; ++i)
+				m_Dialogue.Update(0.1f);
+		}
 		break;
 	}
 	default: // new game in front of the hub's hall

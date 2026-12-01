@@ -1,0 +1,109 @@
+# 하루 일과 (WorldData::LoadRoutines, WorldLife.cpp) — 기획: docs/world_design.md 6장
+#
+# 하루 = world.txt 의 day_length 초 (기본 720초 = 12분, 게임 속 1시간 = 30초)
+# 시간대: dawn 새벽(5~7시) / morning 아침(7~11시) / day 낮(11~17시) / evening 저녁(17~20시) / night 밤(20~5시)
+#
+# [role 직업]   (farmer fisher merchant woodcutter elder kid guard youth carrier special, 없으면 default)
+#   bed: 이른 시각 늦은 시각     주민마다 이 사이에서 잠자리에 드는 시각을 하나 정한다
+#   wake: 이른 시각 늦은 시각    일어나는 시각
+#   sleeps: false               밤새 깨어 있음 (자경단)
+#   <시간대>: 활동 가중치, ...   work 일터 / plaza 광장 / home 집 앞 / wander 마을 산책 / visit 이웃 찾아가기
+# 잠든 주민은 집 안에 들어가 보이지 않고, 말을 걸 수도 해칠 수도 없으며, 소문도 전하지 않는다.
+
+[role default]
+bed: 21 22.5
+wake: 6 7
+dawn: home 0.6, plaza 0.2, wander 0.2
+morning: work 0.3, plaza 0.3, wander 0.2, visit 0.2
+day: work 0.3, plaza 0.25, wander 0.25, visit 0.2
+evening: plaza 0.35, home 0.3, visit 0.35
+night: home 1
+
+[role farmer]
+bed: 20.5 21.5
+wake: 4.8 5.6
+dawn: work 0.7, home 0.3
+morning: work 0.7, plaza 0.1, visit 0.2
+day: work 0.5, plaza 0.2, wander 0.1, visit 0.2
+evening: plaza 0.4, home 0.3, visit 0.3
+night: home 1
+
+[role fisher]
+bed: 20 21
+wake: 4.5 5.2
+dawn: work 0.85, home 0.15
+morning: work 0.6, plaza 0.2, visit 0.2
+day: work 0.3, plaza 0.35, visit 0.35
+evening: plaza 0.5, visit 0.4, home 0.1
+night: home 1
+
+[role merchant]
+bed: 21.5 23
+wake: 6.5 7.5
+dawn: home 1
+morning: work 0.7, plaza 0.3
+day: work 0.6, plaza 0.2, visit 0.2
+evening: work 0.3, plaza 0.4, visit 0.3
+night: home 1
+
+[role woodcutter]
+bed: 20.5 21.5
+wake: 5 6
+dawn: work 0.5, home 0.5
+morning: work 0.8, wander 0.2
+day: work 0.6, plaza 0.2, wander 0.2
+evening: plaza 0.4, home 0.4, visit 0.2
+night: home 1
+
+[role elder]
+bed: 19.5 20.5
+wake: 4.5 5.5
+dawn: wander 0.5, plaza 0.3, home 0.2
+morning: plaza 0.5, wander 0.2, visit 0.3
+day: plaza 0.4, home 0.3, visit 0.3
+evening: plaza 0.3, home 0.5, visit 0.2
+night: home 1
+
+[role kid]
+bed: 19 20
+wake: 7 8
+dawn: home 1
+morning: wander 0.6, plaza 0.4
+day: wander 0.7, plaza 0.2, visit 0.1
+evening: wander 0.4, plaza 0.3, home 0.3
+night: home 1
+
+[role youth]
+bed: 22.5 24
+wake: 7 8.5
+dawn: home 1
+morning: work 0.3, wander 0.3, plaza 0.2, visit 0.2
+day: work 0.3, wander 0.3, plaza 0.2, visit 0.2
+evening: plaza 0.4, visit 0.4, wander 0.2
+night: plaza 0.4, home 0.6
+
+[role guard]
+sleeps: false
+dawn: plaza 0.5, wander 0.5
+morning: plaza 0.5, wander 0.5
+day: plaza 0.5, wander 0.5
+evening: plaza 0.4, wander 0.6
+night: plaza 0.3, wander 0.7
+
+[role carrier]
+bed: 21.5 22.5
+wake: 5.5 6.5
+dawn: plaza 0.6, home 0.4
+morning: plaza 0.5, visit 0.5
+day: plaza 0.5, visit 0.5
+evening: plaza 0.5, visit 0.5
+night: home 1
+
+[role special]
+bed: 21 22
+wake: 5.5 7
+dawn: home 1
+morning: plaza 0.5, wander 0.5
+day: plaza 0.5, wander 0.5
+evening: plaza 0.6, visit 0.4
+night: home 1

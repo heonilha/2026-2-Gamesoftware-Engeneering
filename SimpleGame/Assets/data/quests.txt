@@ -1,0 +1,183 @@
+# 마을 부탁(퀘스트) (WorldData::LoadQuests, WorldLife.cpp) — 기획: docs/world_design.md 6장
+#
+# [quest id]
+#   giver: 부탁하는 특별 NPC id (그 사람에게 첫인사를 한 뒤부터 부탁한다)
+#   kind:  hunt       몬스터 잡기 (target: 몬스터 id 또는 any, village 가 있으면 그 마을 근처 40타일 안에서만)
+#          bring      물건 가져다주기 (target: 아이템 id, 건넬 때 가방에서 빠짐)
+#          deliver    다른 마을 특별 NPC에게 전하기 (target: 받는 사람 id, 받는 사람이 보상을 준다)
+#          reputation 마을 평판 올리기 (village 의 플레이어 평판이 count 이상)
+#   count, requires: 먼저 끝내야 하는 부탁
+#   reward_gold / reward_exp / reward_item: 아이템 | 개수 / affinity: 호감도
+#   rumor: 끝냈을 때 마을에 퍼지는 소문 종류 (기본 favor — 부탁을 들어줬다는 좋은 소문)
+#   title / offer / progress / done: 목표 이름, 부탁하는 말, 진행 중일 때 말({done}/{count} 치환), 끝냈을 때 말
+
+# ---------------------------------------------------------------- 햇살마을
+[quest elder_outskirts]
+giver: elder
+kind: hunt
+target: any
+village: haetsal
+count: 6
+reward_gold: 50
+reward_exp: 40
+reward_item: potion | 2
+affinity: 8
+title: 마을 어귀 괴물 정리 (햇살마을 근처)
+offer: 요즘 마을 어귀까지 괴물이 내려온다네. 마을 근처에서 여섯 마리만 쫓아내 주겠나?
+progress: 아직 마을 어귀가 시끄럽구먼. ({done}/{count})
+done: 허허, 이제야 밤길이 조용하겠어! 자네 덕분일세.
+
+[quest sohee_jelly]
+giver: sohee
+kind: bring
+target: jelly
+count: 5
+reward_gold: 80
+reward_exp: 30
+affinity: 10
+title: 소희 상회에 슬라임 젤리 5개
+offer: 저기… 슬라임 젤리로 새 간식을 만들어 보고 싶은데, 다섯 개만 구해 주실 수 있어요?
+progress: 젤리는 아직이에요? 천천히 오셔도 괜찮아요! ({done}/{count})
+done: 우와, 정말 구해 오셨네요! 첫 맛은 꼭 보여드릴게요.
+
+[quest deokbae_leather]
+giver: deokbae
+kind: bring
+target: leather
+count: 2
+reward_gold: 70
+reward_exp: 40
+reward_item: herb | 3
+affinity: 8
+title: 덕배의 멧돼지 가죽 2장
+offer: 밭 울타리를 가죽으로 덧대야 멧돼지가 안 들어와. 가죽 두 장만 구해다 주겠어?
+progress: 가죽은 멀리 숲 쪽 멧돼지한테서 나와. 조심하고. ({done}/{count})
+done: 오, 튼튼한 가죽이네! 이걸로 올해 밭은 걱정 없겠어.
+
+[quest sunja_letter]
+giver: sunja
+kind: deliver
+target: hunjang
+count: 1
+reward_gold: 60
+reward_exp: 50
+affinity: 12
+title: 순자 할머니의 편지를 돌담마을 훈장에게
+offer: 돌담마을 서당 훈장이 내 옛 동무여. 이 편지 좀 전해 줄 수 있겄어? 우체부 박씨는 늘 바빠서 말이여.
+progress: 편지는 돌담마을 서당 훈장한테 주면 되여. 서쪽 길로 쭉 가.
+done: (훈장이 편지를 읽고 한참 웃는다) 순자 이 사람, 아직도 글씨가 이렇게 곱구먼. 고맙네, 젊은이.
+
+# ---------------------------------------------------------------- 솔바람마을
+[quest daeho_boars]
+giver: daeho
+kind: hunt
+target: boar
+village: solbaram
+count: 5
+reward_gold: 90
+reward_exp: 70
+affinity: 10
+title: 솔바람 숲길의 멧돼지 5마리
+offer: 숲길에 멧돼지가 들끓어서 나무를 못 해. 마을 근처에서 다섯 마리 잡아 주게.
+progress: 아직이군. ({done}/{count})
+done: …고맙네. 이제 도끼질 좀 하겠어.
+
+[quest daeho_trust]
+giver: daeho
+kind: reputation
+village: solbaram
+count: 60
+requires: daeho_boars
+reward_gold: 120
+reward_exp: 80
+reward_item: potion | 3
+affinity: 15
+title: 솔바람마을의 신뢰 얻기 (평판 60)
+offer: 우리 마을 사람들은 외지인한테 마음을 쉽게 안 열어. 사람들이 자네를 믿게 되면 그때 다시 오게.
+progress: 아직 자네를 경계하는 사람이 많아.
+done: 요즘 다들 자네 얘기를 좋게 하더군. 이제 우리 마을 사람이나 다름없어.
+
+# ---------------------------------------------------------------- 물안개마을
+[quest malsun_spores]
+giver: malsun
+kind: bring
+target: spore
+count: 4
+reward_gold: 70
+reward_exp: 40
+affinity: 8
+title: 말순 아주머니의 버섯 갓 4개
+offer: 아이고 마침 잘 왔네! 매운탕에 넣을 버섯 갓 네 개만 구해다 줘. 내가 동네방네 칭찬해 줄게!
+progress: 버섯 갓은 아직이야? 다들 기다린다니까~ ({done}/{count})
+done: 어머 어머, 벌써? 오늘 저녁에 온 동네에 자기 칭찬 좀 해야겠네!
+
+[quest malsun_news]
+giver: malsun
+kind: deliver
+target: geumbok
+count: 1
+requires: malsun_spores
+reward_gold: 80
+reward_exp: 60
+affinity: 10
+title: 물안개마을 소식을 장터마을 황 사장에게
+offer: 이번에 고기가 많이 잡혔다고 장터 황 사장한테 좀 전해 줘. 값 잘 쳐주라고 하고!
+progress: 장터마을 황금상단 황 사장한테 가면 돼. 남쪽 길이야.
+done: 물안개에 고기가 넘친다고? 하하, 당장 수레를 보내야겠군. 소식 고맙소!
+
+# ---------------------------------------------------------------- 장터마을
+[quest geumbok_route]
+giver: geumbok
+kind: hunt
+target: any
+village: jangteo
+count: 8
+reward_gold: 110
+reward_exp: 60
+affinity: 8
+title: 장터 상단 길 괴물 정리 (장터마을 근처)
+offer: 장사꾼한테 길은 생명줄이오. 장터 근처 괴물 여덟 마리만 치워 주면 섭섭지 않게 쳐 드리지.
+progress: 아직 수레가 못 다녀요. ({done}/{count})
+done: 이제야 수레가 굴러가겠군! 약속한 값이오. 장사는 신용이니까.
+
+[quest geumbok_tusk]
+giver: geumbok
+kind: bring
+target: tusk
+count: 2
+requires: geumbok_route
+reward_gold: 160
+reward_exp: 50
+affinity: 8
+title: 황 사장의 멧돼지 엄니 2개
+offer: 멧돼지 엄니가 도시에서 값이 꽤 나가오. 두 개만 구해 오면 시세보다 넉넉히 쳐 드리리다.
+progress: 엄니는 아직이오? ({done}/{count})
+done: 상태 좋고! 거래는 이렇게 깔끔해야지.
+
+# ---------------------------------------------------------------- 돌담마을
+[quest hunjang_trust]
+giver: hunjang
+kind: reputation
+village: doldam
+count: 55
+reward_gold: 100
+reward_exp: 90
+affinity: 15
+title: 돌담마을의 믿음 얻기 (평판 55)
+offer: 이 마을은 말 한마디를 오래 기억하는 곳일세. 사람들이 자네를 믿을 만하다고 할 때 다시 찾아오게.
+progress: 아직 마을 어른들이 자네를 두고 수군거리네.
+done: 요즘은 자네 칭찬이 들리더군. 말은 행실을 따라가는 법이지.
+
+[quest hunjang_king]
+giver: hunjang
+kind: hunt
+target: king
+count: 1
+reward_gold: 200
+reward_exp: 150
+reward_item: potion | 3
+affinity: 12
+title: 들판의 왕슬라임 쓰러뜨리기
+offer: 먼 들판 어딘가에 커다란 왕슬라임이 산다네. 그놈을 쓰러뜨리면 다섯 마을이 모두 자네 이름을 알게 될 걸세.
+progress: 왕슬라임은 마을에서 가장 먼 들판에 있다고들 하네.
+done: 정말 해냈구먼! 옛이야기에나 나올 일이로세.

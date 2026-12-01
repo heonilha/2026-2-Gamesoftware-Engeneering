@@ -57,6 +57,8 @@ bool GameContext::BuildWorld()
 {
 	bool ok = worldDef.Load("./Assets/data/world.txt");
 	worldDef.LoadEvents("./Assets/data/events.txt");
+	worldDef.LoadRoutines("./Assets/data/schedule.txt");
+	worldDef.LoadQuests("./Assets/data/quests.txt");
 	ok = rumorDB.Load("./Assets/data/rumors.txt") && ok;
 	if (worldDef.villages.empty())
 		return false;

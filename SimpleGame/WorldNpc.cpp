@@ -39,7 +39,7 @@ namespace
 	const wchar_t* const SCREAMS[] = { L"으악!", L"사람 살려!", L"꺄악!", L"왜 이러세요!" };
 	const wchar_t* const NODS[] = { L"그러게 말이에요.", L"정말요?", L"어머나…", L"에이, 설마.", L"그렇구먼." };
 
-	const char* const FEMALE_LOOKS[] = { "farmer_b", "fisher_c", "merchant_b", "elder_a", "elder_c", "kid_b", "young_a", "young_c" };
+	const char* const FEMALE_LOOKS[] = { "farmer_b", "fisher_c", "merchant_b", "elder_a", "elder_c", "kid_b", "young_a", "young_c", "malsun" };
 
 	bool FemaleLook(const std::string& look)
 	{
@@ -49,18 +49,6 @@ namespace
 		return false;
 	}
 
-	struct SpecialPost
-	{
-		const char* id;
-		bool stationary;
-		bool carrier;
-	};
-	// Haetsal's named neighbours: the four with a post, the kid and Jiyoung who wander, and the
-	// postman who carries letters (and rumors) between the villages.
-	const SpecialPost SPECIALS[] = {
-		{ "elder", true, false }, { "sohee", true, false }, { "deokbae", true, false }, { "sunja", true, false },
-		{ "kid", false, false }, { "woman", false, false }, { "man", false, true },
-	};
 }
 
 // ---------------------------------------------------------------------------
@@ -125,6 +113,7 @@ int WorldScene::AddNpc(int village, const std::string& look, NpcRole role, const
 	n.chatCd = 3.f + Rand01() * 10.f;
 	n.taskT = Rand01() * 3.f;
 	n.stayT = 30.f + Rand01() * 60.f;
+	AssignSleepHours(n);
 
 	Actor a;
 	a.kind = ActorKind::Npc;
@@ -154,35 +143,9 @@ void WorldScene::SpawnVillagers()
 	{
 		const VillageDef& vd = m_Def.villages[v];
 		const VillageLayout& vl = m_Layout.villages[v];
-		int slots = m_Def.residents;
-		if (v == 0)
-		{
-			for (const SpecialPost& sp : SPECIALS)
-			{
-				const SpeakerInfo* info = FindSpeaker(sp.id);
-				const int ni = AddNpc(v, sp.id, sp.carrier ? NpcRole::Carrier : NpcRole::Special,
-					info ? info->name : TextUtil::Utf8ToWide(sp.id), sp.id, true);
-				Npc& n = m_Npcs[ni];
-				Actor& a = m_Actors[n.actor];
-				n.stationary = sp.stationary;
-				const std::string id = sp.id;
-				Vec2 post = vl.center;
-				if (id == "elder") post = { vl.hall.x + 0.8f, vl.hall.y + 0.5f };
-				else if (id == "sohee") post = { vl.shop.x + 1.f, vl.shop.y + 0.4f };
-				else if (id == "deokbae") post = vl.farm;
-				else if (id == "sunja") post = vl.pavilion;
-				if ((post.x == 0.f && post.y == 0.f) || m_World.Blocked(post.x, post.y, PLAYER_RADIUS))
-					post = { vl.center.x + 2.f, vl.center.y + 2.5f };
-				n.post = post;
-				n.postFacing = Facing::Down;
-				if (n.stationary)
-				{
-					a.x = post.x;
-					a.y = post.y;
-				}
-				--slots;
-			}
-		}
+		(void)vl;
+		// named neighbours first (world.txt "special:"), ordinary residents fill the rest
+		int slots = m_Def.residents - SpawnSpecials(v);
 		std::vector<std::string> looks = vd.looks;
 		std::shuffle(looks.begin(), looks.end(), m_Rng);
 		for (int k = 0; k < slots; ++k)
@@ -588,6 +551,27 @@ void WorldScene::NpcPickTask(Npc& n, Actor& a)
 	const std::string mood = m_Rumors.MoodKey(n.village);
 	n.linger = 5.f + Rand01() * 9.f;
 
+	// bedtime: walk home, then go inside until morning
+	if (ShouldSleep(n))
+	{
+		if (Dist({ a.x, a.y }, n.home) > 0.9f)
+		{
+			NpcGo(n, a, n.home, true);
+			n.task = NpcTask::Walk;
+			n.taskT = 60.f;
+			n.linger = 0.2f;
+		}
+		else
+		{
+			n.task = NpcTask::Sleep;
+			n.indoors = true;
+			n.bubbleT = -1.f;
+			n.chatWith = -1;
+			a.moving = false;
+		}
+		return;
+	}
+
 	if (n.stationary)
 	{
 		if (Dist({ a.x, a.y }, n.post) > 0.7f)
@@ -661,16 +645,13 @@ void WorldScene::NpcPickTask(Npc& n, Actor& a)
 		}
 	}
 
-	float wWork = 0.f, wPlaza = 0.25f + vd.gossip * 0.2f, wHome = 0.15f, wWander = 0.2f, wVisit = 0.12f + vd.gossip * 0.25f;
-	switch (n.role)
-	{
-	case NpcRole::Farmer: case NpcRole::Fisher: case NpcRole::Merchant: case NpcRole::Woodcutter: wWork = 0.45f; break;
-	case NpcRole::Youth: wWork = 0.2f; break;
-	case NpcRole::Elder: wWork = 0.08f; wPlaza += 0.15f; break;
-	case NpcRole::Kid: wWander = 0.6f; break;
-	case NpcRole::Guard: wWork = 0.f; wPlaza = 0.5f; wWander = 0.5f; wHome = 0.05f; wVisit = 0.05f; break;
-	default: break;
-	}
+	// what people of this trade do at this hour (schedule.txt); chatty villages visit more
+	const RoutineDef& rt = m_Def.Routine(RoleKey(n.role));
+	const float* w = rt.weights[Phase()];
+	float wWork = w[ACT_WORK], wPlaza = w[ACT_PLAZA] * (0.8f + vd.gossip * 0.4f), wHome = w[ACT_HOME];
+	float wWander = w[ACT_WANDER], wVisit = w[ACT_VISIT] * (0.6f + vd.gossip * 0.8f);
+	if (wWork + wPlaza + wHome + wWander + wVisit <= 0.f)
+		wWander = 1.f;
 	if (mood == "fear")
 	{
 		wHome *= 4.f;
@@ -684,7 +665,7 @@ void WorldScene::NpcPickTask(Npc& n, Actor& a)
 	}
 	if (n.away)
 		wHome = 0.f;
-	const float total = wWork + wPlaza + wHome + wWander + wVisit;
+	const float total = std::max(0.001f, wWork + wPlaza + wHome + wWander + wVisit);
 	float r = Rand01() * total;
 	Vec2 goal = { a.x, a.y };
 	if ((r -= wWork) < 0.f && !vl.work.empty())
@@ -754,6 +735,22 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 	AdvanceAttack(a, dt);
 	a.moving = false;
 	const Actor& me = Me();
+
+	if (n.task == NpcTask::Sleep)
+	{
+		if (ShouldSleep(n))
+			return;
+		// morning: out of the house and into the day
+		n.indoors = false;
+		n.task = NpcTask::Idle;
+		n.taskT = 0.5f + Rand01() * 2.f;
+		a.x = n.home.x;
+		a.y = n.home.y;
+		a.facing = Facing::Down;
+		if (Rand01() < 0.3f)
+			NpcSay(n, Rand01() < 0.5f ? L"하암~ 잘 잤다." : L"오늘도 힘내 볼까!", 2.5f, false, false);
+		return;
+	}
 
 	// guards: drive off whoever attacked the village
 	if (n.role == NpcRole::Guard && a.foe >= 0)
@@ -1085,7 +1082,7 @@ void WorldScene::OnNpcHurt(Actor& victim, int attacker)
 	for (Npc& o : m_Npcs)
 	{
 		const Actor& oa = m_Actors[o.actor];
-		if (&o == &n || !Alive(oa) || o.role == NpcRole::Guard || o.stationary)
+		if (&o == &n || !Alive(oa) || o.indoors || o.role == NpcRole::Guard || o.stationary)
 			continue;
 		if (std::fabs(oa.x - victim.x) < 7.f && std::fabs(oa.y - victim.y) < 7.f)
 		{
@@ -1169,8 +1166,8 @@ int WorldScene::ReportFact(RumorFact fact, float x, float y, int victimActor, bo
 	{
 		const Npc& n = m_Npcs[i];
 		const Actor& a = m_Actors[n.actor];
-		if (!Alive(a) || n.actor == victimActor)
-			continue;
+		if (!Alive(a) || n.indoors || n.actor == victimActor)
+			continue;   // asleep indoors: saw nothing
 		const float dx = a.x - x, dy = a.y - y;
 		if (std::fabs(dx) > range || std::fabs(dy) > range)
 			continue;
@@ -1494,6 +1491,7 @@ std::wstring WorldScene::RumorSummary(int rumorId) const
 	if (t == "outlaw_slain") return origin + subj + L"의 현상범 처치";
 	if (t == "rescue") return origin + subj + L"의 주민 구조";
 	if (t == "newcomer") return origin + r->fact.victimName + L" 이사 소식";
+	if (t == "favor") return origin + subj + L"의 선행";
 	if (t == "festival") return origin + L"마을 잔치 소식";
 	if (t == "bumper_crop") return origin + L"풍년과 호황 소식";
 	if (t == "poor_harvest") return origin + L"흉년 걱정 소문";
@@ -1528,7 +1526,7 @@ int WorldScene::NearestTalkable() const
 	for (const Npc& n : m_Npcs)
 	{
 		const Actor& a = m_Actors[n.actor];
-		if (!Alive(a) || n.task == NpcTask::Flee || n.task == NpcTask::Defend || n.fearT > 0.f)
+		if (!Alive(a) || n.indoors || n.task == NpcTask::Flee || n.task == NpcTask::Defend || n.fearT > 0.f)
 			continue;
 		const float dx = a.x - me.x, dy = a.y - me.y;
 		if (std::fabs(dx) > TALK_RANGE || std::fabs(dy) > TALK_RANGE)
@@ -1570,10 +1568,16 @@ void WorldScene::TalkTo(int actor)
 
 	if (n.special)
 	{
-		if (n.id == "elder")
-			node = !n.greeted ? "elder_greet" : "elder_again";
-		else if (n.id == "sohee" || n.id == "deokbae" || n.id == "sunja")
-			node = !n.greeted ? n.id + "_greet" : n.id + "_again_" + (n.tone.empty() ? std::string("polite") : n.tone);
+		// <id>_greet for the first meeting, then <id>_again_<tone of the first reply> / <id>_again,
+		// or <id>_bark1..3 for neighbours who only make small talk
+		auto has = [&](const std::string& id) { return m_Ctx.dialogues.Find(id) != nullptr; };
+		const std::string tone = n.tone.empty() ? std::string("polite") : n.tone;
+		if (!n.greeted && has(n.id + "_greet"))
+			node = n.id + "_greet";
+		else if (has(n.id + "_again_" + tone))
+			node = n.id + "_again_" + tone;
+		else if (has(n.id + "_again"))
+			node = n.id + "_again";
 		else
 			node = n.id + "_bark" + std::to_string(1 + (n.barkIndex++ % 3));
 		// a neighbour who heard something about you brings it up first
@@ -1599,6 +1603,10 @@ void WorldScene::TalkTo(int actor)
 			}
 			else
 				m_Dialogue.StartLine(n.id, L"", Color(), "happy", line, node);
+		}
+		else if (QuestTalk(a.npc, node))
+		{
+			// a favour to hand in, check on or offer (WorldLife.cpp)
 		}
 		else if (n.greeted)
 		{
@@ -1709,6 +1717,17 @@ void WorldScene::OnDialogueChoose(const DialogueChoice& c)
 		if (c.action == "close")
 		{
 			m_Dialogue.Close();
+			return;
+		}
+		if (c.action.rfind("quest:accept:", 0) == 0)
+		{
+			AcceptQuest(std::atoi(c.action.substr(13).c_str()));
+			m_Dialogue.StartLine(n.id, L"", Color(), "happy", L"정말 고마워요! 기다리고 있을게요.");
+			return;
+		}
+		if (c.action == "quest:later")
+		{
+			m_Dialogue.StartLine(n.id, L"", Color(), "normal", L"그래요, 마음이 바뀌면 다시 말해 줘요.");
 			return;
 		}
 		if (c.action.rfind("talk:", 0) == 0)
@@ -1849,7 +1868,7 @@ void WorldScene::UpdateVillageVisit(float dt)
 // ---------------------------------------------------------------------------
 void WorldScene::ReportZones(JsonWriter& w) const
 {
-	static const char* const TASKS[] = { "idle", "walking", "chatting", "talking", "fleeing", "defending", "traveling" };
+	static const char* const TASKS[] = { "idle", "walking", "chatting", "talking", "fleeing", "defending", "traveling", "sleeping" };
 	static const char* const ROLES[] = { "farmer", "fisher", "merchant", "woodcutter", "elder", "kid", "guard", "youth", "carrier", "special" };
 	static const char* const STATE_NAMES[] = {
 		"idle", "wander", "chase", "windup", "attack", "recover", "stunned", "return", "dying", "dead" };
@@ -1889,7 +1908,7 @@ void WorldScene::ReportZones(JsonWriter& w) const
 		const VillageDef& vd = m_Def.villages[v];
 		const VillageLayout& vl = m_Layout.villages[v];
 		const VillageMood& mood = m_Rumors.Mood(v);
-		int total = 0, alive = 0, specials = 0, chatting = 0, talking = 0, walking = 0, fleeing = 0, away = 0, guards = 0;
+		int total = 0, alive = 0, specials = 0, chatting = 0, talking = 0, walking = 0, fleeing = 0, away = 0, guards = 0, sleeping = 0;
 		for (int ni : byVillage[v])
 		{
 			const Npc& n = m_Npcs[ni];
@@ -1905,6 +1924,7 @@ void WorldScene::ReportZones(JsonWriter& w) const
 			fleeing += n.fearT > 0.f;
 			away += n.away;
 			guards += n.role == NpcRole::Guard;
+			sleeping += n.indoors;
 		}
 		int known = 0;
 		for (const Rumor* r : rootList)
@@ -1924,6 +1944,7 @@ void WorldScene::ReportZones(JsonWriter& w) const
 			.Field("chatting", chatting)
 			.Field("walking", walking)
 			.Field("fleeing", fleeing)
+			.Field("sleeping", sleeping)
 			.Field("carriers_away", away)
 			.Field("mobs", 0)
 			.Field("visited", m_Visited[v] != 0)
@@ -2039,6 +2060,9 @@ void WorldScene::ReportZones(JsonWriter& w) const
 			.Field("drops_on_ground", (int)m_Drops.size())
 			.Field("play_time", (double)m_PlayTime)
 			.Field("villages_visited", visited)
+			.Field("day", m_Day)
+			.Field("hour", (double)Hour())
+			.Field("darkness", (double)Darkness())
 			.Field("goal_level", m_GoalLevel)
 			.Field("cleared", m_Cleared)
 			.EndObject();
@@ -2051,6 +2075,23 @@ void WorldScene::ReportZones(JsonWriter& w) const
 			.Field("safe_zone", me.inSafe)
 			.Field("village", m_CurrentVillage >= 0 ? m_Def.villages[m_CurrentVillage].id : std::string("wilds"))
 			.EndObject();
+
+		static const char* const QUEST_STAGES[] = { "none", "accepted", "ready", "done" };
+		w.Key("quests").BeginArray();
+		for (size_t q = 0; q < m_Quests.size(); ++q)
+		{
+			const QuestDef& d = m_Def.quests[q];
+			w.BeginObject()
+				.Field("id", d.id)
+				.Field("title", d.title)
+				.Field("giver", d.giver)
+				.Field("kind", d.kind)
+				.Field("stage", QUEST_STAGES[m_Quests[q].state])
+				.Field("progress", m_Quests[q].progress)
+				.Field("count", d.count)
+				.EndObject();
+		}
+		w.EndArray();
 
 		static const char* const MIND_NAMES[] = { "hunt", "engage", "retreat", "wander" };
 		static const char* const STYLE_NAMES[] = { "peaceful", "pker", "guard" };

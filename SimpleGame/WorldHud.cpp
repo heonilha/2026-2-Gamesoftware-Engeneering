@@ -605,6 +605,17 @@ void WorldScene::DrawObjectives(float top)
 		m_Cleared || (goalLevel && m_P.points == 0 && m_StatsApplied), false });
 	lines.push_back({ L"보물상자 찾기  (" + std::to_wstring(m_ChestsOpened) + L"/" + std::to_wstring(m_Chests.size()) + L")",
 		L"", m_ChestsOpened >= (int)m_Chests.size(), true });
+	// favours in hand (quests.txt), the ones ready to hand in first
+	int shown = 0;
+	for (int pass = 0; pass < 2 && shown < 3; ++pass)
+		for (size_t q = 0; q < m_Quests.size() && shown < 3; ++q)
+		{
+			const int st = m_Quests[q].state;
+			if ((pass == 0 && st != QUEST_READY) || (pass == 1 && st != QUEST_ACTIVE))
+				continue;
+			lines.push_back({ L"부탁 · " + m_Def.quests[q].title, QuestProgressText((int)q), false, false });
+			++shown;
+		}
 
 	const float x = 20.f, w = 380.f;
 	float h = 58.f;
@@ -618,11 +629,11 @@ void WorldScene::DrawObjectives(float top)
 	chip.fillTop = Color::Rgb(250, 214, 132);
 	chip.fillBottom = Color::Rgb(226, 170, 84);
 	chip.shadow.a = 0.f;
-	const std::wstring tag = L"레벨 1";
+	const std::wstring tag = L"할 일";
 	const float cw = m_Ctx.smallBold.Measure(tag) + 18.f;
 	m_R->DrawPanel(x + 16.f, top + 15.f, cw, 24.f, chip);
 	m_Ctx.smallBold.Draw(tag, x + 25.f, TextTop(m_Ctx.smallBold, top + 15.f, 24.f), Color::Rgb(70, 44, 22));
-	m_Ctx.smallBold.Draw(L"뒷산 사냥터", x + 26.f + cw, TextTop(m_Ctx.smallBold, top + 15.f, 24.f), INK);
+	m_Ctx.smallBold.Draw(ClockText(), x + 26.f + cw, TextTop(m_Ctx.smallBold, top + 15.f, 24.f), INK);
 
 	float ly = top + 52.f;
 	for (size_t i = 0; i < lines.size(); ++i)
@@ -697,7 +708,8 @@ void WorldScene::DrawMinimap()
 		if (a.kind == ActorKind::Bot && Alive(a))
 			dot(a.x, a.y, 3.f, Flagged(a) ? NameColor(a) : Color::Rgb(150, 230, 170));
 	dot(Me().x, Me().y, 4.f, Color(1.f, 1.f, 1.f, 1.f));
-	const std::wstring label = m_CurrentVillage >= 0 ? m_Def.villages[m_CurrentVillage].name : PlaceName(Me().x, Me().y);
+	const std::wstring label = (m_CurrentVillage >= 0 ? m_Def.villages[m_CurrentVillage].name : PlaceName(Me().x, Me().y)) +
+		L"  ·  " + ClockText().substr(ClockText().find(L' ') + 1);
 	m_Ctx.smallBold.Draw(label, mx + mw * 0.5f - m_Ctx.smallBold.Measure(label) * 0.5f, my + mh + 6.f, Fade(GOLD, 0.95f));
 }
 
@@ -835,7 +847,7 @@ void WorldScene::DrawActorTags()
 	const Sprite* sword = m_Ctx.atlas.Find("icon_sword");
 	for (const Actor& a : m_Actors)
 	{
-		if (!Alive(a) || (a.local && !Flagged(a)))
+		if (!Alive(a) || Hidden(a) || (a.local && !Flagged(a)))
 			continue;
 		const float dx = a.x - me.x, dy = a.y - me.y;
 		if (std::fabs(dx) > 20.f || std::fabs(dy) > 20.f)
@@ -913,7 +925,7 @@ void WorldScene::DrawNpcBubbles()
 	const Actor& me = Me();
 	for (const Npc& n : m_Npcs)
 	{
-		if (n.bubbleT <= 0.f || n.bubble.empty())
+		if (n.bubbleT <= 0.f || n.bubble.empty() || n.indoors)
 			continue;
 		const Actor& a = m_Actors[n.actor];
 		if (!Alive(a))
@@ -1337,7 +1349,7 @@ void WorldScene::DrawResult()
 // ---------------------------------------------------------------------------
 bool WorldScene::IsShopkeeper(const Npc& n) const
 {
-	return n.id == "sohee" || n.role == NpcRole::Merchant;
+	return n.id == "sohee" || n.id == "geumbok" || n.role == NpcRole::Merchant;
 }
 
 float WorldScene::ShopBuyMult() const
