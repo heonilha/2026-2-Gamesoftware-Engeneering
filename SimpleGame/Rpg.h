@@ -102,6 +102,7 @@ struct ItemDef
 	std::wstring desc;
 	ItemKind kind = ItemKind::Material;
 	int value = 1;             // gold per coin / heal percent for potions
+	int price = 0;             // base gold price for shop trading
 };
 
 struct FieldDef

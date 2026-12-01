@@ -284,6 +284,69 @@ void WorldScene::UpdateOverlay(float dt)
 		else if (chosen == 2)
 			m_Request = SceneId::Title;
 	}
+
+	if (m_Overlay == Overlay::Shop)
+	{
+		if (in.Pressed(Input::Cancel))
+		{
+			CloseShop();
+			return;
+		}
+		if (in.Pressed(Input::Left) || in.Pressed(Input::Right) || in.Pressed(Input::Stats))
+		{
+			m_ShopSellMode = !m_ShopSellMode;
+			m_MenuRow = 0;
+			m_RowAnim = 0.f;
+		}
+		const std::vector<ShopRow> rows = BuildShopRows();
+		const int n = (int)rows.size();
+		if (n > 0)
+		{
+			m_MenuRow = std::max(0, std::min(n - 1, m_MenuRow));
+			moveRow(n);
+		}
+		else
+			m_MenuRow = 0;
+
+		const float pw = 760.f, ph = 560.f;
+		const float px = std::floor((m_R->Width() - pw) * 0.5f);
+		const float py = std::floor((m_R->Height() - ph) * 0.5f + (1.f - EaseOut(m_OverlayT / 0.25f)) * 20.f);
+		const float closeX = px + pw - 54.f, closeY = py + 20.f, closeSize = 36.f;
+		const float tabY = py + 88.f, tabW = 156.f, tabH = 38.f;
+		if (click)
+		{
+			if (Hit(mx, my, closeX, closeY, closeSize, closeSize))
+			{
+				CloseShop();
+				return;
+			}
+			if (Hit(mx, my, px + 34.f, tabY, tabW, tabH))
+			{
+				m_ShopSellMode = false;
+				m_MenuRow = 0;
+				return;
+			}
+			if (Hit(mx, my, px + 202.f, tabY, tabW, tabH))
+			{
+				m_ShopSellMode = true;
+				m_MenuRow = 0;
+				return;
+			}
+		}
+		int chosen = (in.Pressed(Input::Confirm) && n > 0) ? m_MenuRow : -1;
+		for (int i = 0; i < n && i < 6; ++i)
+		{
+			const float ry = py + 140.f + i * 64.f;
+			if (in.MouseMoved() && Hit(mx, my, px + 34.f, ry, pw - 68.f, 58.f))
+				m_MenuRow = i;
+			if (click && Hit(mx, my, px + 34.f, ry, pw - 68.f, 58.f))
+				chosen = i;
+		}
+		if (chosen >= 0 && chosen < n)
+			ExecuteShopAction(chosen);
+		m_RowAnim += dt;
+		return;
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -472,6 +535,8 @@ void WorldScene::DrawHud()
 		DrawStatWindow();
 	else if (m_Overlay == Overlay::Pause)
 		DrawPauseMenu();
+	else if (m_Overlay == Overlay::Shop)
+		DrawShopWindow();
 }
 
 void WorldScene::DrawPlayerPanel()
@@ -1265,4 +1330,272 @@ void WorldScene::DrawResult()
 			Button(m_Ctx, labels[i], bx, by, bw, bh, m_MenuRow == i, a);
 		}
 	}
+}
+
+// ---------------------------------------------------------------------------
+// shop (trust-linked economy)
+// ---------------------------------------------------------------------------
+bool WorldScene::IsShopkeeper(const Npc& n) const
+{
+	return n.id == "sohee" || n.role == NpcRole::Merchant;
+}
+
+float WorldScene::ShopBuyMult() const
+{
+	if (m_ShopVillage < 0 || m_ShopVillage >= m_Rumors.VillageCount())
+		return 1.f;
+	const float trust = m_Rumors.Mood(m_ShopVillage).trust;
+	float mult = trust < 40.f ? 1.35f : (trust >= 65.f ? 0.80f : 1.00f);
+	if (m_ShopNpc >= 0 && m_ShopNpc < (int)m_Npcs.size())
+	{
+		const Npc& n = m_Npcs[m_ShopNpc];
+		if (n.special && n.affinity >= 20)
+			mult *= 0.95f;
+	}
+	return mult;
+}
+
+float WorldScene::ShopSellMult() const
+{
+	if (m_ShopVillage < 0 || m_ShopVillage >= m_Rumors.VillageCount())
+		return 1.f;
+	const float trust = m_Rumors.Mood(m_ShopVillage).trust;
+	return trust < 40.f ? 0.75f : (trust >= 65.f ? 1.20f : 1.00f);
+}
+
+void WorldScene::OpenShop(int npcIdx)
+{
+	if (npcIdx < 0 || npcIdx >= (int)m_Npcs.size())
+		return;
+	const Npc& n = m_Npcs[npcIdx];
+	const int v = n.village;
+	const float trust = v >= 0 && v < m_Rumors.VillageCount() ? m_Rumors.Mood(v).trust : 50.f;
+	if (trust < 25.f)
+	{
+		const Actor& a = m_Actors[n.actor];
+		m_Toasts.Push(m_Def.villages[v].name + L" 평판이 낮아 거래를 거부당했습니다", Color::Rgb(255, 130, 120));
+		m_Dialogue.StartLine(n.special ? n.id : "", n.special ? L"" : a.name, n.special ? Color() : RoleColor(n.role),
+			"worried", L"…당신과는 거래하지 않겠습니다. 요즘 마을 사람들 이야기가 어떤지 아시잖아요.");
+		JsonWriter e = m_Ctx.monitor.BeginEvent("shop.refused");
+		e.Field("zone", "village." + m_Def.villages[v].id).Field("npc", n.id).Field("trust", (double)trust);
+		m_Ctx.monitor.Send(e);
+		return;
+	}
+	m_Dialogue.Close();
+	m_Overlay = Overlay::Shop;
+	m_OverlayT = 0.f;
+	m_MenuRow = 0;
+	m_RowAnim = 0.f;
+	m_ShopSellMode = false;
+	m_ShopNpc = npcIdx;
+	m_ShopVillage = v;
+}
+
+void WorldScene::CloseShop()
+{
+	m_Overlay = Overlay::None;
+	if (m_ShopNpc >= 0 && m_ShopNpc < (int)m_Npcs.size() && m_Npcs[m_ShopNpc].task == NpcTask::Talk)
+	{
+		m_Npcs[m_ShopNpc].task = NpcTask::Idle;
+		m_Npcs[m_ShopNpc].taskT = 1.f + Rand01() * 2.f;
+	}
+	m_ShopNpc = -1;
+	m_TalkNpc = -1;
+}
+
+std::vector<WorldScene::ShopRow> WorldScene::BuildShopRows() const
+{
+	std::vector<ShopRow> rows;
+	if (!m_ShopSellMode)
+	{
+		static const char* const BUY_IDS[] = { "potion", "herbal_tea", "manual" };
+		const float mult = ShopBuyMult();
+		for (const char* id : BUY_IDS)
+		{
+			const ItemDef* def = m_Ctx.rpg.Item(id);
+			if (!def || def->price <= 0)
+				continue;
+			const int p = std::max(1, (int)std::lround(def->price * mult));
+			rows.push_back({ id, p, m_P.Count(id) });
+		}
+		return rows;
+	}
+	const float mult = ShopSellMult();
+	for (const InventorySlot& inv : m_P.inventory)
+	{
+		if (inv.count <= 0)
+			continue;
+		const ItemDef* def = m_Ctx.rpg.Item(inv.item);
+		if (!def || def->price <= 0)
+			continue;
+		const int base = def->kind == ItemKind::Material ? def->price : std::max(1, def->price / 2);
+		const int p = std::max(1, (int)std::lround(base * mult));
+		rows.push_back({ inv.item, p, inv.count });
+	}
+	return rows;
+}
+
+void WorldScene::ExecuteShopAction(int row)
+{
+	const std::vector<ShopRow> rows = BuildShopRows();
+	if (row < 0 || row >= (int)rows.size())
+		return;
+	const ShopRow& sr = rows[row];
+	const ItemDef* def = m_Ctx.rpg.Item(sr.item);
+	if (!def)
+		return;
+	const float trust = m_ShopVillage >= 0 && m_ShopVillage < m_Rumors.VillageCount() ? m_Rumors.Mood(m_ShopVillage).trust : 50.f;
+
+	if (!m_ShopSellMode)
+	{
+		if (m_P.gold < sr.price)
+		{
+			m_Toasts.Push(L"골드가 부족합니다", Color::Rgb(240, 140, 120));
+			return;
+		}
+		if (sr.item == "herbal_tea")
+		{
+			const int maxHp = m_P.Stats().maxHp;
+			if (m_P.hp >= (float)maxHp)
+			{
+				m_Toasts.Push(L"이미 체력이 가득합니다", Color::Rgb(200, 200, 220));
+				return;
+			}
+			m_P.gold -= sr.price;
+			m_P.hp = (float)maxHp;
+			m_Toasts.Push(def->name + L"을(를) 마셔 체력을 모두 회복했습니다", C_GOOD, m_Ctx.atlas.Find(def->icon));
+			Burst(Me().x, Me().y, 30.f, 16, C_GOOD, 3.f, 2.8f);
+		}
+		else if (sr.item == "manual")
+		{
+			m_P.gold -= sr.price;
+			++m_P.points;
+			m_Toasts.Push(def->name + L" 효과로 스탯 포인트 +1!", C_EXP_TOP, m_Ctx.atlas.Find(def->icon));
+			Burst(Me().x, Me().y, 35.f, 20, C_EXP_TOP, 3.5f, 3.f);
+		}
+		else
+		{
+			m_P.gold -= sr.price;
+			m_P.AddItem(sr.item, 1);
+			m_Toasts.Push(def->name + L" 구매 (-" + std::to_wstring(sr.price) + L" G)", Color::Rgb(150, 210, 255), m_Ctx.atlas.Find(def->icon));
+		}
+		if (m_ShopVillage >= 0)
+		{
+			JsonWriter e = m_Ctx.monitor.BeginEvent("shop.trade");
+			e.Field("zone", "village." + m_Def.villages[m_ShopVillage].id).Field("kind", "buy")
+				.Field("item", sr.item).Field("price", sr.price).Field("trust", (double)trust);
+			m_Ctx.monitor.Send(e);
+		}
+	}
+	else
+	{
+		if (!m_P.Consume(sr.item))
+			return;
+		m_P.gold += sr.price;
+		m_GoldEarned += sr.price;
+		m_Toasts.Push(def->name + L" 판매 (+" + std::to_wstring(sr.price) + L" G)", C_EXP_TOP, m_Ctx.atlas.Find("item_coin"));
+		if (m_ShopVillage >= 0)
+		{
+			JsonWriter e = m_Ctx.monitor.BeginEvent("shop.trade");
+			e.Field("zone", "village." + m_Def.villages[m_ShopVillage].id).Field("kind", "sell")
+				.Field("item", sr.item).Field("price", sr.price).Field("trust", (double)trust);
+			m_Ctx.monitor.Send(e);
+		}
+	}
+}
+
+void WorldScene::DrawShopWindow()
+{
+	Renderer* r = m_R;
+	const float in = EaseOut(m_OverlayT / 0.25f);
+	Dim(r, 0.55f * in);
+	const float pw = 760.f, ph = 560.f;
+	const float px = std::floor((r->Width() - pw) * 0.5f);
+	const float py = std::floor((r->Height() - ph) * 0.5f + (1.f - in) * 20.f);
+	r->DrawPanel(px, py, pw, ph, WindowPanel(), in);
+
+	const bool isSohee = m_ShopNpc >= 0 && m_ShopNpc < (int)m_Npcs.size() && m_Npcs[m_ShopNpc].id == "sohee";
+	const std::wstring vName = (m_ShopVillage >= 0 && m_ShopVillage < (int)m_Def.villages.size())
+		? m_Def.villages[m_ShopVillage].name : std::wstring(L"마을");
+	const std::wstring title = isSohee ? L"햇살상회" : (vName + L" 상점");
+	m_Ctx.title.Draw(title, px + 34.f, py + 18.f, Fade(INK, in));
+
+	const float trust = m_ShopVillage >= 0 && m_ShopVillage < m_Rumors.VillageCount() ? m_Rumors.Mood(m_ShopVillage).trust : 50.f;
+	const std::wstring trustTxt = trust >= 65.f ? L"우호 · 20% 할인" : (trust >= 40.f ? L"평판 보통 · 정가" : L"경계 · +35% 할증");
+	const Color trustCol = trust >= 65.f ? C_GOOD : (trust >= 40.f ? Color(0.75f, 0.85f, 1.f) : Color::Rgb(255, 160, 120));
+	const float pillX = px + 48.f + m_Ctx.title.Measure(title);
+	const float pillW = m_Ctx.smallBold.Measure(trustTxt) + 22.f;
+	PanelStyle tp;
+	tp.radius = 12.f;
+	tp.fillTop = tp.fillBottom = Color(trustCol.r, trustCol.g, trustCol.b, 0.16f);
+	tp.border = Color(trustCol.r, trustCol.g, trustCol.b, 0.55f);
+	tp.borderWidth = 1.f;
+	tp.shadow.a = 0.f;
+	r->DrawPanel(pillX, py + 28.f, pillW, 28.f, tp, in);
+	m_Ctx.smallBold.Draw(trustTxt, pillX + 11.f, TextTop(m_Ctx.smallBold, py + 28.f, 28.f), Fade(trustCol, in));
+
+	const float closeX = px + pw - 54.f, closeY = py + 20.f, closeSize = 36.f;
+	const std::wstring goldStr = std::to_wstring(m_P.gold) + L" G";
+	m_Ctx.textBold.Draw(goldStr, closeX - 24.f - m_Ctx.textBold.Measure(goldStr), py + 26.f, Fade(C_EXP_TOP, in));
+
+	const bool hoverClose = m_Ctx.input.MouseInside() && Hit(m_Ctx.input.MouseX(), m_Ctx.input.MouseY(), closeX, closeY, closeSize, closeSize);
+	PanelStyle xs;
+	xs.radius = 10.f;
+	xs.fillTop = xs.fillBottom = hoverClose ? Color(0.9f, 0.35f, 0.35f, 0.95f) : Color(1.f, 1.f, 1.f, 0.08f);
+	xs.border = Color(1.f, 1.f, 1.f, 0.3f);
+	xs.borderWidth = 1.f;
+	xs.shadow.a = 0.f;
+	r->DrawPanel(closeX, closeY, closeSize, closeSize, xs, in);
+	m_Ctx.textBold.Draw(L"×", closeX + 11.f, TextTop(m_Ctx.textBold, closeY, closeSize), Fade(INK, in));
+	r->DrawRect(px + 24.f, py + 74.f, pw - 48.f, 1.f, Color(1.f, 0.9f, 0.7f, 0.16f * in));
+
+	// tabs: buy / sell
+	const float tabY = py + 88.f, tabW = 156.f, tabH = 38.f;
+	Button(m_Ctx, L"구매하기", px + 34.f, tabY, tabW, tabH, !m_ShopSellMode, in);
+	Button(m_Ctx, L"판매하기", px + 202.f, tabY, tabW, tabH, m_ShopSellMode, in);
+
+	const std::vector<ShopRow> rows = BuildShopRows();
+	if (rows.empty())
+	{
+		const std::wstring emptyMsg = m_ShopSellMode ? L"판매할 수 있는 물건이 없습니다." : L"준비된 물건이 없습니다.";
+		m_Ctx.text.Draw(emptyMsg, px + pw * 0.5f - m_Ctx.text.Measure(emptyMsg) * 0.5f, py + 260.f, Fade(Color(0.75f, 0.75f, 0.8f), in));
+	}
+	for (size_t i = 0; i < rows.size() && i < 6; ++i)
+	{
+		const ShopRow& sr = rows[i];
+		const ItemDef* def = m_Ctx.rpg.Item(sr.item);
+		if (!def)
+			continue;
+		const float ry = py + 140.f + i * 64.f;
+		const bool sel = m_MenuRow == (int)i;
+		const bool afford = m_ShopSellMode || m_P.gold >= sr.price;
+		PanelStyle row;
+		row.radius = 12.f;
+		row.fillTop = sel ? Color(1.f, 0.9f, 0.6f, 0.14f) : Color(1.f, 1.f, 1.f, 0.05f);
+		row.fillBottom = sel ? Color(1.f, 0.9f, 0.6f, 0.08f) : Color(1.f, 1.f, 1.f, 0.03f);
+		row.border = sel ? Color(1.f, 0.85f, 0.5f, 0.8f) : Color(1.f, 1.f, 1.f, 0.09f);
+		row.borderWidth = sel ? 2.f : 1.f;
+		row.shadow.a = 0.f;
+		r->DrawPanel(px + 34.f, ry, pw - 68.f, 58.f, row, in);
+
+		if (const Sprite* icon = m_Ctx.atlas.Find(def->icon))
+		{
+			const float sc = std::min(1.f, 38.f / std::max(icon->w, icon->h));
+			m_Ctx.atlas.Draw(r, icon, px + 66.f, ry + 29.f + (icon->ay - icon->h * 0.5f) * sc, Color(1.f, 1.f, 1.f, in), false, sc);
+		}
+		m_Ctx.textBold.Draw(def->name, px + 98.f, ry + 6.f, Fade(afford ? INK : Color(0.65f, 0.65f, 0.7f), in));
+		m_Ctx.tiny.Draw(def->desc, px + 98.f, ry + 34.f, Fade(Color(0.75f, 0.75f, 0.8f), in));
+
+		if (sr.owned > 0)
+		{
+			const std::wstring own = L"보유 " + std::to_wstring(sr.owned);
+			m_Ctx.small.Draw(own, px + pw - 190.f - m_Ctx.small.Measure(own), TextTop(m_Ctx.small, ry, 58.f), Fade(Color(0.8f, 0.82f, 0.86f), in));
+		}
+		const std::wstring priceTxt = (m_ShopSellMode ? L"+" : L"") + std::to_wstring(sr.price) + L" G";
+		m_Ctx.textBold.Draw(priceTxt, px + pw - 52.f - m_Ctx.textBold.Measure(priceTxt), TextTop(m_Ctx.textBold, ry, 58.f),
+			Fade(afford ? C_EXP_TOP : Color(0.9f, 0.45f, 0.42f), in));
+	}
+
+	const std::wstring hint = L"W/S 선택   A/D 구매·판매 전환   SPACE·클릭 거래   ESC 닫기";
+	m_Ctx.tiny.Draw(hint, px + pw * 0.5f - m_Ctx.tiny.Measure(hint) * 0.5f, py + ph - 26.f, Fade(Color(0.65f, 0.65f, 0.7f), in));
 }

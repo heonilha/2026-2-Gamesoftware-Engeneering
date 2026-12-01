@@ -1476,16 +1476,20 @@ void WorldScene::TalkTo(int actor)
 		else if (n.greeted)
 		{
 			const std::vector<int> spread = SpreadableRumorsFor(a.npc);
-			if (!spread.empty())
+			const bool shopkeeper = IsShopkeeper(n);
+			if (!spread.empty() || shopkeeper)
 			{
 				const DialogueNode* base = m_Ctx.dialogues.Find(node);
 				DialogueNode dn;
 				dn.speaker = n.id;
 				dn.face = base ? base->face : "normal";
 				dn.text = base ? base->text : L"안녕하세요!";
+				if (shopkeeper)
+					dn.choices.push_back({ "shop", 0, L"가게 물건을 구경한다.", "", "shop" });
 				dn.choices.push_back({ "talk", 0, L"평소처럼 이야기를 나눈다.", "", "talk:" + node });
-				for (int rid : spread)
-					dn.choices.push_back({ "spread", 0, RumorSummary(rid) + L" 이야기 전하기", "", "spread:" + std::to_string(rid) });
+				const size_t maxSpread = shopkeeper ? 2 : 3;
+				for (size_t k = 0; k < spread.size() && k < maxSpread; ++k)
+					dn.choices.push_back({ "spread", 0, RumorSummary(spread[k]) + L" 이야기 전하기", "", "spread:" + std::to_string(spread[k]) });
 				dn.choices.push_back({ "close", 0, L"다음에 또 봬요.", "", "close" });
 				m_Dialogue.StartNode(dn);
 			}
@@ -1516,13 +1520,17 @@ void WorldScene::TalkTo(int actor)
 			text = chat.empty() ? std::wstring(L"안녕하세요.") : chat[(size_t)(Rand01() * chat.size()) % chat.size()];
 		}
 		const std::vector<int> spread = coldShoulder ? std::vector<int>() : SpreadableRumorsFor(a.npc);
-		if (!spread.empty())
+		const bool shopkeeper = IsShopkeeper(n);
+		if (!spread.empty() || shopkeeper)
 		{
 			DialogueNode dn;
-			dn.face = "normal";
+			dn.face = coldShoulder ? "worried" : "normal";
 			dn.text = text;
-			for (int rid : spread)
-				dn.choices.push_back({ "spread", 0, RumorSummary(rid) + L" 이야기 전하기", "", "spread:" + std::to_string(rid) });
+			if (shopkeeper)
+				dn.choices.push_back({ "shop", 0, L"물건을 사고판다.", "", "shop" });
+			const size_t maxSpread = shopkeeper ? 2 : 3;
+			for (size_t k = 0; k < spread.size() && k < maxSpread; ++k)
+				dn.choices.push_back({ "spread", 0, RumorSummary(spread[k]) + L" 이야기 전하기", "", "spread:" + std::to_string(spread[k]) });
 			dn.choices.push_back({ "close", 0, L"그렇군요. 잘 지내세요.", "", "close" });
 			m_Dialogue.StartNode(dn, a.name, RoleColor(n.role));
 		}
@@ -1566,6 +1574,11 @@ void WorldScene::OnDialogueChoose(const DialogueChoice& c)
 
 	if (!c.action.empty())
 	{
+		if (c.action == "shop")
+		{
+			OpenShop(m_TalkNpc);
+			return;
+		}
 		if (c.action == "close")
 		{
 			m_Dialogue.Close();

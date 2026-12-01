@@ -52,7 +52,7 @@ private:
 	static constexpr float TALK_RANGE = 1.8f;
 
 	enum class MState { Idle, Wander, Chase, Windup, Attack, Recover, Stunned, Return, Dying, Dead };
-	enum class Overlay { None, Stats, Pause, Result };
+	enum class Overlay { None, Stats, Pause, Result, Shop };
 	enum class ActorKind { Player, Bot, Npc };
 
 	struct MonsterFrames
@@ -362,9 +362,23 @@ private:
 	int NearestChest() const;
 
 	// ---- windows (WorldHud.cpp)
+	struct ShopRow
+	{
+		std::string item;
+		int price = 0;
+		int owned = 0;
+	};
 	void UpdateOverlay(float dt);
 	StatLayout ComputeStatLayout() const;
 	void ApplyStats();
+	bool IsShopkeeper(const Npc& n) const;
+	void OpenShop(int npcIdx);
+	void CloseShop();
+	float ShopBuyMult() const;
+	float ShopSellMult() const;
+	std::vector<ShopRow> BuildShopRows() const;
+	void ExecuteShopAction(int row);
+	void DrawShopWindow();
 
 	// ---- rendering (WorldScene.cpp / WorldHud.cpp)
 	void DrawMonster(const Monster& m, float sx, float sy);
@@ -459,6 +473,9 @@ private:
 	int m_MenuRow = 0;
 	int m_Pending[ATTR_COUNT] = {};
 	float m_RowAnim = 0.f;
+	bool m_ShopSellMode = false;
+	int m_ShopNpc = -1;
+	int m_ShopVillage = -1;
 
 	int m_GoalLevel = 5;
 	bool m_StatsApplied = false;

@@ -193,6 +193,7 @@ bool RpgDatabase::Load(const std::string& path)
 			else if (key == "icon") it.icon = v;
 			else if (key == "kind") it.kind = v == "gold" ? ItemKind::Gold : (v == "consumable" ? ItemKind::Consumable : ItemKind::Material);
 			else if (key == "value") it.value = I(v);
+			else if (key == "price") it.price = I(v);
 		}
 		else if (type == "field")
 		{

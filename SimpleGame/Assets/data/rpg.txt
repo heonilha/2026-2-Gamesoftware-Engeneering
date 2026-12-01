@@ -121,36 +121,58 @@ desc: 마시면 최대 체력의 40%를 회복한다. (Q)
 icon: item_potion
 kind: consumable
 value: 40
+price: 20
+
+[item herbal_tea]
+name: 특제 약초탕
+desc: 마시는 즉시 체력을 끝까지 회복해 준다.
+icon: item_herb
+kind: consumable
+value: 100
+price: 28
+
+[item manual]
+name: 수련의 부적
+desc: 지니는 즉시 스탯 포인트 +1을 얻는다.
+icon: heart
+kind: consumable
+value: 1
+price: 80
 
 [item jelly]
 name: 슬라임 젤리
 desc: 말랑말랑한 젤리. 소희네 가게에서 좋아할 것 같다.
 icon: item_jelly
 kind: material
+price: 6
 
 [item spore]
 name: 버섯 갓 조각
 desc: 버섯돌이의 갓 조각. 순자 할머니 약초 요리에 쓰인다.
 icon: item_spore
 kind: material
+price: 9
 
 [item herb]
 name: 들풀 약초
 desc: 산에서 자란 약초. 향이 좋다.
 icon: item_herb
 kind: material
+price: 12
 
 [item leather]
 name: 멧돼지 가죽
 desc: 질긴 가죽. 덕배 아저씨가 쓸모 있다고 했다.
 icon: item_leather
 kind: material
+price: 16
 
 [item tusk]
 name: 멧돼지 엄니
 desc: 단단한 엄니. 귀한 재료다.
 icon: item_tusk
 kind: material
+price: 26
 
 [field world]
 goal_level: 5
