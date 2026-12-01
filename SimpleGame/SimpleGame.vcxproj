@@ -172,6 +172,7 @@
     <ClInclude Include="Rpg.h" />
     <ClInclude Include="Rumor.h" />
     <ClInclude Include="Replay.h" />
+    <ClInclude Include="Json.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="stdafx.h" />
@@ -198,6 +199,7 @@
     <ClCompile Include="Rpg.cpp" />
     <ClCompile Include="Rumor.cpp" />
     <ClCompile Include="Replay.cpp" />
+    <ClCompile Include="Json.cpp" />
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="TextUtil.cpp" />
     <ClCompile Include="TitleScene.cpp" />

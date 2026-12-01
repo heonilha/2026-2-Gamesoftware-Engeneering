@@ -35,14 +35,16 @@ public:
 	void ReportZones(JsonWriter& w) const override;
 	uint64_t StateHash(std::vector<std::pair<std::string, uint64_t>>* parts) const override;   // WorldSave.cpp
 
-	// World state that outlives a session (save/world.txt, beside the player's save/save.txt):
-	// villagers (who they are, alive or not, what they remember), rumors and beliefs, visited
-	// villages, opened chests, where the player stood. See WorldSave.cpp.
-	static const char* WORLD_SAVE_PATH;
-	bool SaveWorld() const;
+	// World state that outlives a session: this world's block in save/save.json (SaveData.h) -
+	// villagers (who they are, alive or not, what they remember), rumors and beliefs, quests,
+	// visited villages, opened chests, where the player stood. See WorldSave.cpp.
+	static const char* WORLD_SAVE_PATH;   // format 1 file, only read to migrate it
+	std::string WorldKey() const;         // "core:haetsal"
+	Json SaveWorld() const;
 	bool LoadWorld();
 
 private:
+	bool ApplyWorld(const Json& block);   // WorldSave.cpp: restores a world block
 	// shared by WorldScene.cpp, WorldPk.cpp and WorldNpc.cpp
 	static constexpr float TILE_PX = 45.25f;        // one world unit on the unsquashed ground plane (px)
 	static constexpr float SCREEN_SPEED = 150.f;

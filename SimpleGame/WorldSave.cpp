@@ -12,222 +12,399 @@
 #include <iostream>
 #include <sstream>
 
+#include "SaveData.h"
 #include "TextUtil.h"
 
-// World save: everything the villages remember between sessions.
-//
-// UTF-8 text, one record per line, tab separated (names and memories may contain spaces):
-//   worldsave  <version> <world seed> <villagers>    header; the save is ignored if the world changed
-//   time       <scene time>                          rumor ages and belief times continue from here
-//   player     <x> <y>
-//   visited    <0/1 per village>
-//   chest      <index>                               an opened chest
-//   npc        <index> <id> <generation> <alive> <respawn left> <look> <role> <female>
-//              <x> <y> <affinity> <greeted> <tone> <bark index> <asked rumor> <name>
-//   memory     <index> <text>                        what a special neighbour remembers about the player
-//   rumor / belief / rumorstats                      RumorSystem::Save
-// Like the player save, it is written to a temp file that then replaces the old one.
+// World save: this world's block inside save/save.json (see SaveData.h), under "worlds" /
+// "core:<world id>". Everything the villages remember between sessions:
+//   { "version": 1, "seed", "villagers",          the block is ignored if the world changed
+//     "time", "event_t", "clock": {"day", "seconds"},
+//     "player_pos": [x, y], "visited": [0/1 per village], "chests": [opened chest indices],
+//     "quests": {"<quest id>": {"state": "active|ready|done", "progress": n}},
+//     "npcs": [{"id", "generation", "alive", "respawn", "look", "role", "female", "x", "y",
+//               "affinity", "greeted", "tone", "bark", "asked_rumor", "name", "memories": [..]}],
+//     "rumors": RumorSystem::SaveJson, "player_rumors": [rumor ids] }
+// Villager entries are by position (their index in the world). Before format 2 this lived in
+// save/world.txt as tab separated lines; MigrateLegacyWorld turns such a file into a block once.
 
-const char* WorldScene::WORLD_SAVE_PATH = "save/world.txt";
+const char* WorldScene::WORLD_SAVE_PATH = "save/world.txt";   // format 1, read only for migration
 
 namespace
 {
-	const int WORLD_SAVE_VERSION = 1;
-	const char* const TEMP_PATH = "save/world.tmp";
-}
+	const int WORLD_BLOCK_VERSION = 1;
+	const char* const QUEST_STATES[] = { "none", "active", "ready", "done" };
 
-bool WorldScene::SaveWorld() const
-{
-	_mkdir("save");
+	int QuestStateFromName(const std::string& s)
 	{
-		std::ofstream out(TEMP_PATH, std::ios::trunc | std::ios::binary);
-		if (!out)
-			return false;
-		out << std::setprecision(9);
-		out << "worldsave\t" << WORLD_SAVE_VERSION << '\t' << m_Layout.seed << '\t' << m_Npcs.size() << '\n';
-		out << "time\t" << m_Time << '\n';
-		out << "eventt\t" << m_EventT << '\n';
-		out << "clock\t" << m_Day << '\t' << m_Clock << '\n';
-		for (size_t q = 0; q < m_Quests.size(); ++q)
-			if (m_Quests[q].state != QUEST_NONE)
-				out << "quest\t" << m_Def.quests[q].id << '\t' << m_Quests[q].state << '\t' << m_Quests[q].progress << '\n';
-		if (Alive(Me()))
-			out << "player\t" << Me().x << '\t' << Me().y << '\n';
-		out << "visited";
-		for (unsigned char v : m_Visited)
-			out << '\t' << (int)v;
-		out << '\n';
-		for (size_t i = 0; i < m_Chests.size(); ++i)
-			if (m_Chests[i].opened)
-				out << "chest\t" << i << '\n';
-		for (size_t i = 0; i < m_Npcs.size(); ++i)
-		{
-			const Npc& n = m_Npcs[i];
-			const Actor& a = m_Actors[n.actor];
-			out << "npc\t" << i << '\t' << n.id << '\t' << n.generation << '\t' << (Alive(a) ? 1 : 0) << '\t'
-				<< (Alive(a) ? 0.f : std::max(0.f, n.respawnT)) << '\t' << n.look << '\t' << (int)n.role << '\t' << n.female << '\t'
-				<< a.x << '\t' << a.y << '\t' << n.affinity << '\t' << n.greeted << '\t' << (n.tone.empty() ? "-" : n.tone) << '\t'
-				<< n.barkIndex << '\t' << n.askedRumor << '\t' << TextUtil::WideToUtf8(a.name) << '\n';
-			for (const std::wstring& m : n.memories)
-				out << "memory\t" << i << '\t' << TextUtil::WideToUtf8(m) << '\n';
-		}
-		m_Rumors.Save(out);
-		for (int rid : m_PlayerRumors)
-			out << "playerrumor\t" << rid << '\n';
-		if (!out.good())
-			return false;
-	}
-	if (!MoveFileExA(TEMP_PATH, WORLD_SAVE_PATH, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-	{
-		std::cout << "World save failed: could not replace " << WORLD_SAVE_PATH << "\n";
-		return false;
-	}
-	return true;
-}
-
-bool WorldScene::LoadWorld()
-{
-	bool ok = false;
-	const std::string content = TextUtil::ReadUtf8File(WORLD_SAVE_PATH, &ok);
-	if (!ok)
-		return false;
-	std::stringstream lines(content);
-	std::string line;
-	if (!std::getline(lines, line))
-		return false;
-	{
-		// a save from another world layout (seed or population changed) would put people in the wrong houses
-		std::vector<std::string> h;
-		std::stringstream hs(line);
-		for (std::string f; std::getline(hs, f, '\t');)
-			h.push_back(TextUtil::Trim(f));
-		if (h.size() < 4 || h[0] != "worldsave" || std::atoi(h[1].c_str()) > WORLD_SAVE_VERSION ||
-			std::strtoul(h[2].c_str(), nullptr, 10) != m_Layout.seed || std::atoi(h[3].c_str()) != (int)m_Npcs.size())
-		{
-			std::cout << "World save ignored: it belongs to a different world\n";
-			return false;
-		}
+		for (int i = 0; i < 4; ++i)
+			if (s == QUEST_STATES[i])
+				return i;
+		return 0;
 	}
 
-	m_Rumors.BeginLoad();
-	m_PlayerRumors.clear();
-	std::vector<unsigned char> memoriesCleared(m_Npcs.size(), 0);
-	while (std::getline(lines, line))
+	std::vector<std::string> SplitTabs(const std::string& line)
 	{
-		if (!line.empty() && line.back() == '\r')
-			line.pop_back();
 		std::vector<std::string> f;
 		std::stringstream ls(line);
 		for (std::string x; std::getline(ls, x, '\t');)
 			f.push_back(x);
-		if (f.empty())
-			continue;
-		auto I = [&](size_t i) { return i < f.size() ? std::atoi(f[i].c_str()) : 0; };
-		auto F = [&](size_t i) { return i < f.size() ? (float)std::atof(f[i].c_str()) : 0.f; };
-		const std::string& key = f[0];
+		return f;
+	}
 
-		if (m_Rumors.LoadLine(f))
+	// Format 1 (save/world.txt) -> a format 2 world block. Field positions as SaveWorld wrote them then.
+	bool MigrateLegacyWorld(const std::string& text, Json& w)
+	{
+		std::stringstream lines(text);
+		std::string line;
+		if (!std::getline(lines, line))
+			return false;
+		if (!line.empty() && line.back() == '\r')
+			line.pop_back();
+		std::vector<std::string> h = SplitTabs(line);
+		if (h.size() < 4 || h[0] != "worldsave")
+			return false;
+		const int villagers = std::max(0, std::atoi(h[3].c_str()));
+		w = Json::MakeObject();
+		w.Set("version", WORLD_BLOCK_VERSION);
+		w.Set("seed", (unsigned)std::strtoul(h[2].c_str(), nullptr, 10));
+		w.Set("villagers", villagers);
+
+		Json quests = Json::MakeObject(), visited = Json::MakeArray(), chests = Json::MakeArray();
+		Json playerRumors = Json::MakeArray(), rumorList = Json::MakeArray(), beliefs = Json::MakeArray();
+		std::vector<Json> npcs(villagers), memories(villagers, Json::MakeArray());
+		int retellings = 0, distortions = 0;
+		while (std::getline(lines, line))
+		{
+			if (!line.empty() && line.back() == '\r')
+				line.pop_back();
+			const std::vector<std::string> f = SplitTabs(line);
+			if (f.empty())
+				continue;
+			auto I = [&](size_t i) { return i < f.size() ? std::atoi(f[i].c_str()) : 0; };
+			auto D = [&](size_t i) { return i < f.size() ? std::atof(f[i].c_str()) : 0.0; };
+			auto S = [&](size_t i) { return i < f.size() ? f[i] : std::string(); };
+			const std::string& key = f[0];
+			if (key == "time")
+				w.Set("time", D(1));
+			else if (key == "eventt")
+				w.Set("event_t", D(1));
+			else if (key == "clock")
+			{
+				Json c = Json::MakeObject();
+				c.Set("day", I(1));
+				c.Set("seconds", D(2));
+				w.Set("clock", std::move(c));
+			}
+			else if (key == "quest" && f.size() >= 4)
+			{
+				Json q = Json::MakeObject();
+				q.Set("state", QUEST_STATES[std::max(0, std::min(3, I(2)))]);
+				q.Set("progress", I(3));
+				quests.Set(f[1], std::move(q));
+			}
+			else if (key == "player" && f.size() >= 3)
+			{
+				Json p = Json::MakeArray();
+				p.Push(D(1));
+				p.Push(D(2));
+				w.Set("player_pos", std::move(p));
+			}
+			else if (key == "visited")
+				for (size_t v = 1; v < f.size(); ++v)
+					visited.Push(I(v));
+			else if (key == "chest")
+				chests.Push(I(1));
+			else if (key == "npc" && f.size() >= 17)
+			{
+				const int i = I(1);
+				if (i < 0 || i >= villagers)
+					continue;
+				Json o = Json::MakeObject();
+				o.Set("id", S(2));
+				o.Set("generation", I(3));
+				o.Set("alive", I(4) != 0);
+				o.Set("respawn", D(5));
+				o.Set("look", S(6));
+				o.Set("role", I(7));
+				o.Set("female", I(8) != 0);
+				o.Set("x", D(9));
+				o.Set("y", D(10));
+				o.Set("affinity", I(11));
+				o.Set("greeted", I(12) != 0);
+				o.Set("tone", S(13) == "-" ? std::string() : S(13));
+				o.Set("bark", I(14));
+				o.Set("asked_rumor", I(15));
+				o.Set("name", S(16));
+				npcs[i] = std::move(o);
+			}
+			else if (key == "memory" && f.size() >= 3)
+			{
+				const int i = I(1);
+				if (i >= 0 && i < villagers)
+					memories[i].Push(S(2));
+			}
+			else if (key == "rumor" && f.size() >= 18)
+			{
+				Json o = Json::MakeObject();
+				o.Set("id", I(1));
+				o.Set("root", I(2));
+				o.Set("type", S(3));
+				o.Set("subject", I(4));
+				o.Set("subject_is_player", I(5) != 0);
+				o.Set("subject_known", I(6) != 0);
+				o.Set("misattributed", I(7) != 0);
+				o.Set("denied", I(18) != 0);
+				o.Set("exaggeration", I(8));
+				o.Set("origin", I(9));
+				o.Set("village", I(10));
+				o.Set("count", I(11));
+				o.Set("born", D(12));
+				o.Set("reinforced", D(13));
+				o.Set("heat", D(14));
+				o.Set("subject_name", S(15));
+				o.Set("victim_name", S(16));
+				o.Set("place", S(17));
+				rumorList.Push(std::move(o));
+			}
+			else if (key == "belief" && f.size() >= 6)
+			{
+				Json row = Json::MakeArray();
+				row.Push(I(1));
+				row.Push(I(2));
+				row.Push(D(3));
+				row.Push(D(4));
+				row.Push(I(5));
+				beliefs.Push(std::move(row));
+			}
+			else if (key == "rumorstats")
+			{
+				retellings = I(1);
+				distortions = I(2);
+			}
+			else if (key == "playerrumor")
+				playerRumors.Push(I(1));
+		}
+		w.Set("visited", std::move(visited));
+		w.Set("chests", std::move(chests));
+		w.Set("quests", std::move(quests));
+		Json npcArray = Json::MakeArray();
+		for (int i = 0; i < villagers; ++i)
+		{
+			if (npcs[i].IsObject() && memories[i].Size() > 0)
+				npcs[i].Set("memories", memories[i]);
+			npcArray.Push(npcs[i]);   // null where the file had no line: that villager starts fresh
+		}
+		w.Set("npcs", std::move(npcArray));
+		Json rumors = Json::MakeObject();
+		rumors.Set("retellings", retellings);
+		rumors.Set("distortions", distortions);
+		rumors.Set("list", std::move(rumorList));
+		rumors.Set("beliefs", std::move(beliefs));
+		w.Set("rumors", std::move(rumors));
+		w.Set("player_rumors", std::move(playerRumors));
+		return true;
+	}
+}
+
+std::string WorldScene::WorldKey() const
+{
+	return std::string(SaveData::CORE_NS) + ":" + m_Def.id;
+}
+
+Json WorldScene::SaveWorld() const
+{
+	Json w = Json::MakeObject();
+	w.Set("version", WORLD_BLOCK_VERSION);
+	w.Set("seed", m_Layout.seed);
+	w.Set("villagers", (int)m_Npcs.size());
+	w.Set("time", m_Time);
+	w.Set("event_t", m_EventT);
+	Json clock = Json::MakeObject();
+	clock.Set("day", m_Day);
+	clock.Set("seconds", m_Clock);
+	w.Set("clock", std::move(clock));
+	if (Alive(Me()))
+	{
+		Json pos = Json::MakeArray();
+		pos.Push(Me().x);
+		pos.Push(Me().y);
+		w.Set("player_pos", std::move(pos));
+	}
+	Json visited = Json::MakeArray();
+	for (unsigned char v : m_Visited)
+		visited.Push((int)v);
+	w.Set("visited", std::move(visited));
+	Json chests = Json::MakeArray();
+	for (size_t i = 0; i < m_Chests.size(); ++i)
+		if (m_Chests[i].opened)
+			chests.Push((int)i);
+	w.Set("chests", std::move(chests));
+	Json quests = Json::MakeObject();
+	for (size_t q = 0; q < m_Quests.size(); ++q)
+		if (m_Quests[q].state != QUEST_NONE)
+		{
+			Json e = Json::MakeObject();
+			e.Set("state", QUEST_STATES[std::max(0, std::min(3, m_Quests[q].state))]);
+			e.Set("progress", m_Quests[q].progress);
+			quests.Set(m_Def.quests[q].id, std::move(e));
+		}
+	w.Set("quests", std::move(quests));
+	Json npcs = Json::MakeArray();
+	for (const Npc& n : m_Npcs)
+	{
+		const Actor& a = m_Actors[n.actor];
+		Json o = Json::MakeObject();
+		o.Set("id", n.id);
+		o.Set("generation", n.generation);
+		o.Set("alive", Alive(a));
+		o.Set("respawn", Alive(a) ? 0.f : std::max(0.f, n.respawnT));
+		o.Set("look", n.look);
+		o.Set("role", (int)n.role);
+		o.Set("female", n.female);
+		o.Set("x", a.x);
+		o.Set("y", a.y);
+		o.Set("affinity", n.affinity);
+		o.Set("greeted", n.greeted);
+		o.Set("tone", n.tone);
+		o.Set("bark", n.barkIndex);
+		o.Set("asked_rumor", n.askedRumor);
+		o.Set("name", TextUtil::WideToUtf8(a.name));
+		Json mem = Json::MakeArray();
+		for (const std::wstring& m : n.memories)
+			mem.Push(TextUtil::WideToUtf8(m));
+		o.Set("memories", std::move(mem));
+		npcs.Push(std::move(o));
+	}
+	w.Set("npcs", std::move(npcs));
+	w.Set("rumors", m_Rumors.SaveJson());
+	Json pr = Json::MakeArray();
+	for (int rid : m_PlayerRumors)
+		pr.Push(rid);
+	w.Set("player_rumors", std::move(pr));
+	return w;
+}
+
+bool WorldScene::LoadWorld()
+{
+	Json block;
+	if (!SaveData::LoadWorld(WorldKey(), block))
+	{
+		// format 1 kept the world in its own text file; the next save moves it into save.json
+		bool ok = false;
+		const std::string legacy = TextUtil::ReadUtf8File(WORLD_SAVE_PATH, &ok);
+		if (!ok || !MigrateLegacyWorld(legacy, block))
+			return false;
+		std::cout << "World save: migrating " << WORLD_SAVE_PATH << " (format 1)\n";
+	}
+	return ApplyWorld(block);
+}
+
+bool WorldScene::ApplyWorld(const Json& w)
+{
+	// a save from another world layout (seed or population changed) would put people in the wrong houses
+	if (w.Get("version").Int() > WORLD_BLOCK_VERSION || (uint32_t)w.Get("seed").Num() != m_Layout.seed ||
+		w.Get("villagers").Int(-1) != (int)m_Npcs.size())
+	{
+		std::cout << "World save ignored: it belongs to a different world\n";
+		return false;
+	}
+
+	m_Time = w.Get("time").Float(m_Time);
+	m_EventT = std::max(1.f, w.Get("event_t").Float(m_EventT));
+	const Json& clock = w.Get("clock");
+	if (clock.IsObject())
+	{
+		m_Day = std::max(1, clock.Get("day").Int(1));
+		m_Clock = std::min(std::max(0.f, clock.Get("seconds").Float(m_Clock)), m_Def.dayLength - 0.01f);
+	}
+	for (const auto& m : w.Get("quests").Members())
+	{
+		const int q = m_Def.FindQuest(m.first);
+		if (q < 0)
+			continue;   // a quest this build no longer has
+		m_Quests[q].state = QuestStateFromName(m.second.Get("state").Str());
+		m_Quests[q].progress = std::max(0, m.second.Get("progress").Int());
+	}
+	const Json& pos = w.Get("player_pos");
+	if (pos.Size() >= 2)
+	{
+		const float x = pos.At(0).Float(), y = pos.At(1).Float();
+		if (!m_World.Blocked(x, y, PLAYER_RADIUS))
+		{
+			Me().x = x;
+			Me().y = y;
+		}
+	}
+	const Json& visited = w.Get("visited");
+	for (size_t v = 0; v < m_Visited.size() && v < visited.Size(); ++v)
+		m_Visited[v] = visited.At(v).Int() != 0;
+	for (const Json& cj : w.Get("chests").Items())
+	{
+		const int c = cj.Int(-1);
+		if (c >= 0 && c < (int)m_Chests.size() && !m_Chests[c].opened)
+		{
+			m_Chests[c].opened = true;
+			++m_ChestsOpened;
+			m_World.SetObjectSprite(m_Chests[c].object, m_ChestOpen);
+		}
+	}
+
+	const Json& npcs = w.Get("npcs");
+	for (size_t i = 0; i < m_Npcs.size() && i < npcs.Size(); ++i)
+	{
+		const Json& o = npcs.At(i);
+		if (!o.IsObject() || o.Get("id").Str() != m_Npcs[i].id)
 			continue;
-		if (key == "time")
-			m_Time = F(1);
-		else if (key == "eventt")
-			m_EventT = std::max(1.f, F(1));
-		else if (key == "clock" && f.size() >= 3)
+		Npc& n = m_Npcs[i];
+		Actor& a = m_Actors[n.actor];
+		n.generation = o.Get("generation").Int();
+		const std::string look = o.Get("look").Str();
+		const int role = o.Get("role").Int(-1);
+		if (!n.special && m_Ctx.atlas.Find(look + "_down_idle_0") && role >= 0 && role <= (int)NpcRole::Special)
 		{
-			m_Day = std::max(1, I(1));
-			m_Clock = std::min(std::max(0.f, F(2)), m_Def.dayLength - 0.01f);
+			// a newcomer may have moved in since the world was generated
+			n.look = look;
+			n.role = (NpcRole)role;
+			n.female = o.Get("female").Bool();
+			a.sprites = SpritesFor(n.look);
+			a.name = TextUtil::Utf8ToWide(o.Get("name").Str());
+			SetupNpcStats(a, n.role);
 		}
-		else if (key == "quest" && f.size() >= 4)
+		const float x = o.Get("x").Float(a.x), y = o.Get("y").Float(a.y);
+		if (!n.stationary && !m_World.Blocked(x, y, PLAYER_RADIUS))
 		{
-			const int q = m_Def.FindQuest(f[1]);
-			if (q >= 0)
-			{
-				m_Quests[q].state = std::min(std::max(I(2), (int)QUEST_NONE), (int)QUEST_DONE);
-				m_Quests[q].progress = std::max(0, I(3));
-			}
+			a.x = x;
+			a.y = y;
 		}
-		else if (key == "player" && f.size() >= 3)
+		const int v = VillageAt(a.x, a.y);
+		n.away = n.role == NpcRole::Carrier && v >= 0 && v != n.village;
+		n.destVillage = n.away ? v : -1;
+		n.affinity = o.Get("affinity").Int();
+		n.greeted = o.Get("greeted").Bool();
+		n.tone = o.Get("tone").Str();
+		n.barkIndex = o.Get("bark").Int();
+		n.askedRumor = o.Get("asked_rumor").Int(-1);
+		if (const Json* mem = o.Find("memories"))
 		{
-			const float x = F(1), y = F(2);
-			if (!m_World.Blocked(x, y, PLAYER_RADIUS))
-			{
-				Me().x = x;
-				Me().y = y;
-			}
+			n.memories.clear();
+			for (const Json& m : mem->Items())
+				n.memories.push_back(TextUtil::Utf8ToWide(m.Str()));
 		}
-		else if (key == "visited")
+		if (!o.Get("alive").Bool(true))
 		{
-			for (size_t v = 0; v < m_Visited.size() && v + 1 < f.size(); ++v)
-				m_Visited[v] = I(v + 1) != 0;
+			a.prog.hp = 0.f;
+			a.deadT = 10.f;
+			n.respawnT = std::max(1.f, o.Get("respawn").Float());
 		}
-		else if (key == "chest")
-		{
-			const int c = I(1);
-			if (c >= 0 && c < (int)m_Chests.size() && !m_Chests[c].opened)
-			{
-				m_Chests[c].opened = true;
-				++m_ChestsOpened;
-				m_World.SetObjectSprite(m_Chests[c].object, m_ChestOpen);
-			}
-		}
-		else if (key == "npc" && f.size() >= 17)
-		{
-			const int i = I(1);
-			if (i < 0 || i >= (int)m_Npcs.size() || m_Npcs[i].id != f[2])
-				continue;
-			Npc& n = m_Npcs[i];
-			Actor& a = m_Actors[n.actor];
-			n.generation = I(3);
-			const int role = I(7);
-			if (!n.special && m_Ctx.atlas.Find(f[6] + "_down_idle_0") && role >= 0 && role <= (int)NpcRole::Special)
-			{
-				// a newcomer may have moved in since the world was generated
-				n.look = f[6];
-				n.role = (NpcRole)role;
-				n.female = I(8) != 0;
-				a.sprites = SpritesFor(n.look);
-				a.name = TextUtil::Utf8ToWide(f[16]);
-				SetupNpcStats(a, n.role);
-			}
-			const float x = F(9), y = F(10);
-			if (!n.stationary && !m_World.Blocked(x, y, PLAYER_RADIUS))
-			{
-				a.x = x;
-				a.y = y;
-			}
-			const int v = VillageAt(a.x, a.y);
-			n.away = n.role == NpcRole::Carrier && v >= 0 && v != n.village;
-			n.destVillage = n.away ? v : -1;
-			n.affinity = I(11);
-			n.greeted = I(12) != 0;
-			n.tone = f[13] == "-" ? std::string() : f[13];
-			n.barkIndex = I(14);
-			n.askedRumor = I(15);
-			if (I(4) == 0)
-			{
-				a.prog.hp = 0.f;
-				a.deadT = 10.f;
-				n.respawnT = std::max(1.f, F(5));
-			}
-		}
-		else if (key == "memory" && f.size() >= 3)
-		{
-			const int i = I(1);
-			if (i < 0 || i >= (int)m_Npcs.size())
-				continue;
-			if (!memoriesCleared[i])
-			{
-				m_Npcs[i].memories.clear();
-				memoriesCleared[i] = 1;
-			}
-			m_Npcs[i].memories.push_back(TextUtil::Utf8ToWide(f[2]));
-		}
-		else if (key == "playerrumor" && f.size() >= 2)
-		{
-			const int rid = I(1);
-			if (rid >= 0 && rid < (int)m_Rumors.All().size())
-				m_PlayerRumors.push_back(rid);
-		}
+	}
+
+	m_Rumors.LoadJson(w.Get("rumors"));
+	m_PlayerRumors.clear();
+	for (const Json& r : w.Get("player_rumors").Items())
+	{
+		const int rid = r.Int(-1);
+		if (rid >= 0 && rid < (int)m_Rumors.All().size())
+			m_PlayerRumors.push_back(rid);
 	}
 
 	for (size_t i = 0; i < m_Npcs.size(); ++i)

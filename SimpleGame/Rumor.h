@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "Json.h"
+
 // Rumor system: what people believe happened, spreading through the villages by word of mouth.
 // Design: docs/world_design.md (section 3).
 //
@@ -176,11 +178,11 @@ public:
 	int Retellings() const { return m_Retellings; }
 	int Distortions() const { return m_Distortions; }
 
-	// Save game: "rumor", "belief" and "rumorstats" lines (tab separated, UTF-8). Rumor ids are
-	// their order, so Load must see them in the order Save wrote them.
-	void Save(std::ostream& out) const;
-	void BeginLoad();                                   // forget everything before reading lines
-	bool LoadLine(const std::vector<std::string>& f);   // false: not a rumor-system line
+	// Save game (part of the world block, see SaveData.h): {"retellings", "distortions",
+	// "list": [rumor objects in id order], "beliefs": [[npc, rumor, belief, heard_at, witnessed]...]}.
+	// Rumor ids are their order, so LoadJson keeps them only while they stay in sequence.
+	Json SaveJson() const;
+	void LoadJson(const Json& j);                       // replaces everything; then SetNpc..., EndLoad
 	void EndLoad() { ComputeMoods(); }
 
 private:

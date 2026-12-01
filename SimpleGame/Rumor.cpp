@@ -99,80 +99,99 @@ const std::vector<std::wstring>& RumorDB::Chatter(const std::string& mood) const
 // ---------------------------------------------------------------------------
 // save game
 // ---------------------------------------------------------------------------
-void RumorSystem::Save(std::ostream& out) const
+Json RumorSystem::SaveJson() const
 {
+	Json j = Json::MakeObject();
+	j.Set("retellings", m_Retellings);
+	j.Set("distortions", m_Distortions);
+	Json list = Json::MakeArray();
 	for (const Rumor& r : m_Rumors)
 	{
-		out << "rumor\t" << r.id << '\t' << r.root << '\t' << r.fact.type << '\t' << r.fact.subject << '\t'
-			<< r.fact.subjectIsPlayer << '\t' << r.subjectKnown << '\t' << r.misattributed << '\t' << r.exaggeration << '\t'
-			<< r.origin << '\t' << r.fact.village << '\t' << r.fact.count << '\t' << r.born << '\t' << r.lastReinforced << '\t'
-			<< r.heat << '\t' << TextUtil::WideToUtf8(r.fact.subjectName) << '\t' << TextUtil::WideToUtf8(r.fact.victimName)
-			<< '\t' << TextUtil::WideToUtf8(r.fact.placeName) << '\t' << (r.denied ? 1 : 0) << '\n';
+		Json o = Json::MakeObject();
+		o.Set("id", r.id);
+		o.Set("root", r.root);
+		o.Set("type", r.fact.type);
+		o.Set("subject", r.fact.subject);
+		o.Set("subject_is_player", r.fact.subjectIsPlayer);
+		o.Set("subject_known", r.subjectKnown);
+		o.Set("misattributed", r.misattributed);
+		o.Set("denied", r.denied);
+		o.Set("exaggeration", r.exaggeration);
+		o.Set("origin", r.origin);
+		o.Set("village", r.fact.village);
+		o.Set("count", r.fact.count);
+		o.Set("born", r.born);
+		o.Set("reinforced", r.lastReinforced);
+		o.Set("heat", r.heat);
+		o.Set("subject_name", TextUtil::WideToUtf8(r.fact.subjectName));
+		o.Set("victim_name", TextUtil::WideToUtf8(r.fact.victimName));
+		o.Set("place", TextUtil::WideToUtf8(r.fact.placeName));
+		list.Push(std::move(o));
 	}
+	j.Set("list", std::move(list));
+	Json cols = Json::MakeArray();
+	for (const char* c : { "npc", "rumor", "belief", "heard_at", "witnessed" })
+		cols.Push(c);
+	j.Set("belief_columns", std::move(cols));
+	Json rows = Json::MakeArray();
 	for (size_t n = 0; n < m_Beliefs.size(); ++n)
 		for (const Belief& b : m_Beliefs[n])
-			out << "belief\t" << n << '\t' << b.rumor << '\t' << b.belief << '\t' << b.heardAt << '\t' << b.witnessed << '\n';
-	out << "rumorstats\t" << m_Retellings << '\t' << m_Distortions << '\n';
+		{
+			Json row = Json::MakeArray();
+			row.Push((int)n);
+			row.Push(b.rumor);
+			row.Push(b.belief);
+			row.Push(b.heardAt);
+			row.Push(b.witnessed ? 1 : 0);
+			rows.Push(std::move(row));
+		}
+	j.Set("beliefs", std::move(rows));
+	return j;
 }
 
-void RumorSystem::BeginLoad()
+void RumorSystem::LoadJson(const Json& j)
 {
 	m_Rumors.clear();
 	for (std::vector<Belief>& bs : m_Beliefs)
 		bs.clear();
-	m_Retellings = m_Distortions = 0;
-}
-
-bool RumorSystem::LoadLine(const std::vector<std::string>& f)
-{
-	if (f.empty())
-		return false;
-	auto I = [&](size_t i) { return i < f.size() ? std::atoi(f[i].c_str()) : 0; };
-	auto D = [&](size_t i) { return i < f.size() ? std::atof(f[i].c_str()) : 0.0; };
-	auto W = [&](size_t i) { return i < f.size() ? TextUtil::Utf8ToWide(f[i]) : std::wstring(); };
-	if (f[0] == "rumor")
+	m_Retellings = std::max(0, j.Get("retellings").Int());
+	m_Distortions = std::max(0, j.Get("distortions").Int());
+	const int V = (int)m_Villages.size();
+	for (const Json& o : j.Get("list").Items())
 	{
-		const RumorDef* def = m_DB ? m_DB->Find(f.size() > 3 ? f[3] : "") : nullptr;
-		if (!def || I(1) != (int)m_Rumors.size())
-			return true;   // unknown type or out of order: skip it (later ids would be off, see beliefs)
+		const RumorDef* def = m_DB ? m_DB->Find(o.Get("type").Str()) : nullptr;
+		if (!def || o.Get("id").Int(-1) != (int)m_Rumors.size())
+			continue;   // unknown type or out of order: skip it (later ids would be off, see beliefs)
 		Rumor r;
-		r.id = I(1);
-		r.root = std::min(I(2), r.id);
+		r.id = (int)m_Rumors.size();
+		r.root = std::max(0, std::min(o.Get("root").Int(r.id), r.id));
 		r.def = def;
-		r.fact.type = f[3];
-		r.fact.subject = I(4);
-		r.fact.subjectIsPlayer = I(5) != 0;
-		r.subjectKnown = I(6) != 0;
-		r.misattributed = I(7) != 0;
-		r.exaggeration = I(8);
-		r.origin = I(9) < (int)m_Villages.size() ? I(9) : -1;
-		r.fact.village = I(10) < (int)m_Villages.size() ? I(10) : -1;
-		r.fact.count = std::max(1, I(11));
-		r.born = D(12);
-		r.lastReinforced = D(13);
-		r.heat = (float)D(14);
-		r.fact.subjectName = W(15);
-		r.fact.victimName = W(16);
-		r.fact.placeName = W(17);
-		r.denied = f.size() > 18 ? (I(18) != 0) : false;
+		r.fact.type = def->id;
+		r.fact.subject = o.Get("subject").Int(-1);
+		r.fact.subjectIsPlayer = o.Get("subject_is_player").Bool();
+		r.subjectKnown = o.Get("subject_known").Bool(true);
+		r.misattributed = o.Get("misattributed").Bool();
+		r.denied = o.Get("denied").Bool();
+		r.exaggeration = o.Get("exaggeration").Int();
+		const int origin = o.Get("origin").Int(-1), village = o.Get("village").Int(-1);
+		r.origin = origin < V ? origin : -1;
+		r.fact.village = village < V ? village : -1;
+		r.fact.count = std::max(1, o.Get("count").Int(1));
+		r.born = o.Get("born").Num();
+		r.lastReinforced = o.Get("reinforced").Num(r.born);
+		r.heat = o.Get("heat").Float(1.f);
+		r.fact.subjectName = TextUtil::Utf8ToWide(o.Get("subject_name").Str());
+		r.fact.victimName = TextUtil::Utf8ToWide(o.Get("victim_name").Str());
+		r.fact.placeName = TextUtil::Utf8ToWide(o.Get("place").Str());
 		m_Rumors.push_back(r);
-		return true;
 	}
-	if (f[0] == "belief")
+	for (const Json& row : j.Get("beliefs").Items())
 	{
-		const int npc = I(1), rumor = I(2);
+		const int npc = row.At(0).Int(-1), rumor = row.At(1).Int(-1);
 		if (npc >= 0 && npc < (int)m_Beliefs.size() && rumor >= 0 && rumor < (int)m_Rumors.size() &&
 			(int)m_Beliefs[npc].size() < MAX_BELIEFS)
-			m_Beliefs[npc].push_back({ rumor, (float)D(3), D(4), I(5) != 0 });
-		return true;
+			m_Beliefs[npc].push_back({ rumor, row.At(2).Float(1.f), row.At(3).Num(), row.At(4).Bool() });
 	}
-	if (f[0] == "rumorstats")
-	{
-		m_Retellings = I(1);
-		m_Distortions = I(2);
-		return true;
-	}
-	return false;
 }
 
 // ---------------------------------------------------------------------------
