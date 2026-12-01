@@ -385,6 +385,7 @@ void WorldScene::UpdateWorld(float dt)
 	}
 	NpcSocial(dt);
 	UpdateRumors(dt);
+	UpdateVillageEvents(dt);
 	UpdateVillageVisit(dt);
 	UpdateDrops(dt);
 	UpdateEffects(dt);

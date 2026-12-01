@@ -334,6 +334,7 @@ private:
 	void AlertGuards(int village, int attacker, float x, float y);
 	int ReportFact(RumorFact fact, float x, float y, int victimActor, bool corpse, float range);
 	void UpdateRumors(float dt);
+	void UpdateVillageEvents(float dt);
 	void RememberPlayerRumor(int rumorId);
 	std::wstring RumorSummary(int rumorId) const;
 	std::vector<int> SpreadableRumorsFor(int npc) const;
@@ -439,6 +440,7 @@ private:
 	float m_SocialT = 0.f;
 	float m_SuspectT = 0.f;
 	float m_OverheardCd = 0.f;
+	float m_EventT = 22.f;
 
 	struct NavScratch
 	{

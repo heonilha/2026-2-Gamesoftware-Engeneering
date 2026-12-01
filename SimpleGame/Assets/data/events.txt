@@ -1,0 +1,42 @@
+# 마을 동적 이벤트 (WorldData / WorldNpc)
+#
+# [event id]
+#   name: 이벤트 이름
+#   rumor: 발생시킬 소문 id (Assets/data/rumors.txt)
+#   weight: 가중치
+#   themes: 발생 가능한 마을 테마 (쉼표 구분, 비우면 모든 마을)
+#   raid_count: 마을 외곽에 몰려오는 들판 괴물 수 (0이면 없음)
+#   toast: 플레이어가 근처에 있을 때 띄울 알림 ({village} 치환)
+#   line: 목격한 주민이 외칠 한마디
+
+[event festival]
+name: 마을 잔치
+rumor: festival
+weight: 1.0
+themes: farm, market, lake
+toast: {village}에서 흥겨운 마을 잔치가 열렸습니다!
+line: 오늘 광장에서 마을 잔치가 열렸어요! 다들 모이세요!
+
+[event bumper_crop]
+name: 풍년과 호황
+rumor: bumper_crop
+weight: 0.95
+themes: farm, lake, market
+toast: {village}에 풍년과 호황 소식이 들려옵니다.
+line: 이번 철엔 수확과 벌이가 아주 좋대요!
+
+[event poor_harvest]
+name: 흉년 걱정
+rumor: poor_harvest
+weight: 0.85
+themes: farm, lake, stone
+toast: {village}에 흉년 걱정이 퍼지고 있습니다.
+line: 올해는 수확이 영 신통치 않아서 걱정이에요…
+
+[event monster_raid]
+name: 들판 괴물 습격
+rumor: monster_raid
+weight: 0.9
+raid_count: 3
+toast: {village} 외곽에 괴물 무리가 나타났습니다!
+line: 마을 코앞까지 괴물들이 몰려왔어요! 조심하세요!

@@ -1310,6 +1310,133 @@ void WorldScene::UpdateRumors(float dt)
 	}
 }
 
+void WorldScene::UpdateVillageEvents(float dt)
+{
+	if (m_Def.events.empty() || m_Layout.villages.empty())
+		return;
+	m_EventT -= dt;
+	if (m_EventT > 0.f)
+		return;
+	m_EventT = 55.f + Rand01() * 30.f;
+
+	const int V = (int)m_Layout.villages.size();
+	const int v = (int)(Rand01() * V) % V;
+	const VillageDef& vd = m_Def.villages[v];
+	const VillageLayout& vl = m_Layout.villages[v];
+
+	std::vector<const VillageEventDef*> cands;
+	float weightSum = 0.f;
+	for (const VillageEventDef& ev : m_Def.events)
+	{
+		const bool match = ev.themes.empty() || std::find(ev.themes.begin(), ev.themes.end(), vd.theme) != ev.themes.end();
+		if (match && ev.weight > 0.f)
+		{
+			cands.push_back(&ev);
+			weightSum += ev.weight;
+		}
+	}
+	if (cands.empty() || weightSum <= 0.f)
+		return;
+	float pick = Rand01() * weightSum;
+	const VillageEventDef* ev = cands.back();
+	for (const VillageEventDef* c : cands)
+	{
+		if ((pick -= c->weight) <= 0.f)
+		{
+			ev = c;
+			break;
+		}
+	}
+
+	std::vector<int> locals;
+	for (size_t i = 0; i < m_Npcs.size(); ++i)
+	{
+		const Npc& n = m_Npcs[i];
+		const Actor& a = m_Actors[n.actor];
+		if (Alive(a) && n.village == v && !n.away)
+			locals.push_back((int)i);
+	}
+	if (locals.empty())
+		return;
+	std::shuffle(locals.begin(), locals.end(), m_Rng);
+	const size_t witnessCount = std::min<size_t>(3, locals.size());
+	std::vector<std::pair<int, bool>> witnesses;
+	for (size_t i = 0; i < witnessCount; ++i)
+		witnesses.push_back({ locals[i], true });
+
+	RumorFact f;
+	f.type = ev->rumor;
+	f.village = v;
+	f.placeName = vd.name;
+	f.subject = -1;
+	const int rid = m_Rumors.Report(f, witnesses, m_Time);
+
+	if (!ev->line.empty())
+		NpcSay(m_Npcs[locals[0]], ev->line, 4.f, false, false);
+	if (ev->raidCount > 0)
+	{
+		int deployed = 0;
+		for (Monster& m : m_Monsters)
+		{
+			if (deployed >= ev->raidCount)
+				break;
+			if (m.def->elite || (m.state != MState::Idle && m.state != MState::Dead))
+				continue;
+			if (m.state == MState::Idle && Len(m.x - Me().x, m.y - Me().y) < 42.f)
+				continue;
+			for (int tries = 0; tries < 10; ++tries)
+			{
+				const float ang = Rand01() * 2.f * PI;
+				const float rr = vl.radius + 2.5f + Rand01() * 4.f;
+				const float rx = vl.center.x + std::cos(ang) * rr;
+				const float ry = vl.center.y + std::sin(ang) * rr;
+				if (!m_World.Blocked(rx, ry, m.def->radius) && Len(rx - Me().x, ry - Me().y) > 8.f)
+				{
+					m.homeX = m.x = rx;
+					m.homeY = m.y = ry;
+					m.hp = m.def->hp;
+					m.state = MState::Wander;
+					m.targetX = vl.center.x;
+					m.targetY = vl.center.y;
+					m.stateT = 6.f;
+					m.spawnFx = 1.f;
+					m.target = -1;
+					++deployed;
+					break;
+				}
+			}
+		}
+		for (size_t i = 0; i < witnessCount; ++i)
+		{
+			Npc& wn = m_Npcs[locals[i]];
+			if (wn.role != NpcRole::Guard && !wn.stationary)
+			{
+				wn.fearT = std::max(wn.fearT, 4.f);
+				wn.fearX = vl.center.x + vl.radius;
+				wn.fearY = vl.center.y;
+			}
+		}
+	}
+
+	const float distToMe = Len(Me().x - vl.center.x, Me().y - vl.center.y);
+	if (!ev->toast.empty() && (m_CurrentVillage == v || distToMe < vl.radius + 35.f))
+	{
+		std::wstring msg = ev->toast;
+		const size_t pos = msg.find(L"{village}");
+		if (pos != std::wstring::npos)
+			msg.replace(pos, 9, vd.name);
+		const Color tc = ev->raidCount > 0 ? Color::Rgb(255, 130, 110) : Color::Rgb(255, 218, 120);
+		m_Toasts.Push(msg, tc);
+		if (rid >= 0)
+			RememberPlayerRumor(rid);
+	}
+
+	JsonWriter e = m_Ctx.monitor.BeginEvent("village.event");
+	e.Field("zone", "village." + vd.id).Field("event", ev->id).Field("event_name", ev->name)
+		.Field("rumor", ev->rumor).Field("rumor_id", rid).Field("raid_count", ev->raidCount);
+	m_Ctx.monitor.Send(e);
+}
+
 // ---------------------------------------------------------------------------
 // talking & player rumor involvement
 // ---------------------------------------------------------------------------

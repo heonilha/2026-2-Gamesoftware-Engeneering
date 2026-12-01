@@ -118,3 +118,47 @@ bool WorldDef::Load(const std::string& path)
 	}
 	return !villages.empty();
 }
+
+bool WorldDef::LoadEvents(const std::string& path)
+{
+	bool ok = false;
+	const std::string content = TextUtil::ReadUtf8File(path, &ok);
+	if (!ok)
+		return false;
+	events.clear();
+	std::stringstream lines(content);
+	std::string raw, type, id;
+	while (std::getline(lines, raw))
+	{
+		const std::string line = TextUtil::Trim(raw);
+		if (line.empty() || line[0] == '#')
+			continue;
+		if (line.front() == '[' && line.back() == ']')
+		{
+			std::istringstream head(line.substr(1, line.size() - 2));
+			type.clear();
+			id.clear();
+			head >> type >> id;
+			if (type == "event" && !id.empty())
+			{
+				events.push_back(VillageEventDef());
+				events.back().id = id;
+			}
+			continue;
+		}
+		const size_t colon = line.find(':');
+		if (colon == std::string::npos || type != "event" || events.empty())
+			continue;
+		const std::string key = TextUtil::Trim(line.substr(0, colon));
+		const std::string v = TextUtil::Trim(line.substr(colon + 1));
+		VillageEventDef& e = events.back();
+		if (key == "name") e.name = TextUtil::Utf8ToWide(v);
+		else if (key == "rumor") e.rumor = v;
+		else if (key == "weight") e.weight = F(v);
+		else if (key == "raid_count") e.raidCount = I(v);
+		else if (key == "themes") e.themes = List(v);
+		else if (key == "toast") e.toast = TextUtil::Utf8ToWide(v);
+		else if (key == "line") e.line = TextUtil::Utf8ToWide(v);
+	}
+	return !events.empty();
+}

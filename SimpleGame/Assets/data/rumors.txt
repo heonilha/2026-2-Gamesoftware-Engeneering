@@ -126,6 +126,50 @@ witness: 새로 이사 온 {victim}, 인사성이 아주 밝더라고요.
 hearsay: {place}에 새 이웃 {victim}이(가) 왔대요.
 unknown: 마을에 새 얼굴이 보이던데요?
 
+[rumor festival]
+valence: 0.85
+heat: 0.9
+safety: 6
+cheer: 24
+trust: 8
+exaggerates: true
+witness: 오늘 {place} 광장에서 잔치가 열렸어요! 음식도 넉넉하고 참 좋네요.
+hearsay: {place}에서 흥겨운 마을 잔치를 했다던데요?
+exaggerated: {place}에서 사흘 밤낮으로 큰 잔치가 열렸대요!
+
+[rumor bumper_crop]
+valence: 0.7
+heat: 0.8
+safety: 4
+cheer: 18
+trust: 6
+exaggerates: true
+witness: 올해 {place} 수확이 정말 잘 나왔어요. 창고가 가득 찼다니까요.
+hearsay: {place}에 풍년이 들어서 다들 웃음꽃이 폈대요.
+exaggerated: {place}는 올해 대풍년이라 장사도 몇 배로 잘된다더라!
+
+[rumor poor_harvest]
+valence: -0.5
+heat: 0.75
+safety: -6
+cheer: -18
+trust: 0
+exaggerates: true
+witness: 올해 {place} 수확이 영 시원찮아요. 겨울 나기가 걱정되네요.
+hearsay: {place} 쪽이 흉년이라 사정이 어렵다는 얘기가 들려요.
+exaggerated: {place}는 흉년 때문에 다들 끼니 걱정을 할 정도래요…
+
+[rumor monster_raid]
+valence: -0.85
+heat: 0.95
+safety: -22
+cheer: -10
+trust: 0
+exaggerates: true
+witness: {place} 울타리 바로 앞까지 괴물들이 몰려왔어요! 간담이 서늘했네요.
+hearsay: {place} 외곽에 괴물 무리가 들이닥쳤었대요.
+exaggerated: {place}에 괴물 떼가 {count} 마리나 몰려와 마을이 발칵 뒤집혔대!
+
 [chatter calm]
 line: 오늘도 별일 없네요. 이런 날이 제일 좋아요.
 line: 날씨가 좋아서 빨래가 잘 마르겠어요.

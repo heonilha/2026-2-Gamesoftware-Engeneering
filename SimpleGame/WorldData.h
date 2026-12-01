@@ -28,6 +28,18 @@ struct VillageDef
 	float trust = 50.f;
 };
 
+struct VillageEventDef
+{
+	std::string id;
+	std::wstring name;
+	std::string rumor;
+	float weight = 1.f;
+	int raidCount = 0;
+	std::vector<std::string> themes;
+	std::wstring toast;
+	std::wstring line;
+};
+
 struct WorldDef
 {
 	int size = 288;
@@ -37,7 +49,9 @@ struct WorldDef
 	float monsterRespawn = 4.f;
 	std::vector<VillageDef> villages;
 	std::vector<std::pair<int, int>> roads;   // village index pairs
+	std::vector<VillageEventDef> events;
 
 	bool Load(const std::string& path);
+	bool LoadEvents(const std::string& path);
 	int Find(const std::string& id) const;
 };

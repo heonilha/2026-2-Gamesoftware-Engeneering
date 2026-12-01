@@ -46,6 +46,7 @@ bool WorldScene::SaveWorld() const
 		out << std::setprecision(9);
 		out << "worldsave\t" << WORLD_SAVE_VERSION << '\t' << m_Layout.seed << '\t' << m_Npcs.size() << '\n';
 		out << "time\t" << m_Time << '\n';
+		out << "eventt\t" << m_EventT << '\n';
 		if (Alive(Me()))
 			out << "player\t" << Me().x << '\t' << Me().y << '\n';
 		out << "visited";
@@ -125,6 +126,8 @@ bool WorldScene::LoadWorld()
 			continue;
 		if (key == "time")
 			m_Time = F(1);
+		else if (key == "eventt")
+			m_EventT = std::max(1.f, F(1));
 		else if (key == "player" && f.size() >= 3)
 		{
 			const float x = F(1), y = F(2);
