@@ -437,6 +437,49 @@ float RumorSystem::AvgBelief(int root, int village) const
 	return know > 0 ? sum / know : 0.f;
 }
 
+void RumorSystem::ComputeVillageStats(RumorVillageStats& out) const
+{
+	const int V = (int)m_Villages.size();
+	const int R = (int)m_Rumors.size();
+	out.villages = V;
+	out.awareness.assign((size_t)R * V, 0.f);
+	out.avgBelief.assign((size_t)R * V, 0.f);
+	if (V <= 0 || R <= 0)
+		return;
+	std::vector<int> alive(V, 0);
+	std::vector<int> know((size_t)R * V, 0);
+	std::vector<float> sum((size_t)R * V, 0.f);
+	for (size_t n = 0; n < m_NpcVillage.size(); ++n)
+	{
+		const int v = m_NpcVillage[n];
+		if (v < 0 || v >= V || !m_NpcAlive[n])
+			continue;
+		++alive[v];
+		for (const Belief& b : m_Beliefs[n])
+		{
+			const int root = m_Rumors[b.rumor].root;
+			if (root < 0 || root >= R)
+				continue;
+			const size_t idx = (size_t)root * V + v;
+			++know[idx];
+			sum[idx] += b.belief;
+		}
+	}
+	for (int r = 0; r < R; ++r)
+	{
+		if (m_Rumors[r].root != r)
+			continue;
+		for (int v = 0; v < V; ++v)
+		{
+			const size_t idx = (size_t)r * V + v;
+			if (alive[v] > 0)
+				out.awareness[idx] = (float)know[idx] / alive[v];
+			if (know[idx] > 0)
+				out.avgBelief[idx] = sum[idx] / know[idx];
+		}
+	}
+}
+
 void RumorSystem::ComputeMoods()
 {
 	const int V = (int)m_Villages.size();

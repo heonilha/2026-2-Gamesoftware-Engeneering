@@ -169,6 +169,7 @@ namespace WorldView
 				visible[i] = (int)i;
 		}
 
+		std::vector<Item> buildings;
 		for (int i : visible)
 		{
 			const WorldObject& o = objs[i];
@@ -185,7 +186,12 @@ namespace WorldView
 				ctx.atlas.Draw(r, o.sprite, sx, sy, tint, o.flip, 1.f, fxFor(o, fx));
 			}
 			else
-				items.push_back({ o.x + o.y, 0, (int)i, sx, sy });
+			{
+				const Item it = { o.x + o.y, 0, (int)i, sx, sy };
+				if (o.building)
+					buildings.push_back(it);
+				items.push_back(it);
+			}
 		}
 
 		if (afterDecals)
@@ -204,10 +210,8 @@ namespace WorldView
 			if (a.shadow)
 				a.shadow(sx, sy);
 			Item it = { a.wx + a.wy + a.depthBias, 1, (int)i, sx, sy };
-			for (const Item& ob : items)
+			for (const Item& ob : buildings)
 			{
-				if (ob.kind != 0 || !objs[ob.index].building)
-					continue;
 				const WorldObject& b = objs[ob.index];
 				const float bl = ob.sx - b.sprite->ax, bt = ob.sy - b.sprite->ay;
 				if (sx + 30.f < bl || sx - 30.f > bl + b.sprite->w || sy < bt || sy - 110.f > bt + b.sprite->h)

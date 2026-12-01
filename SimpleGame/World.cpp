@@ -27,6 +27,7 @@ void World::Reset(int size)
 	m_TreeTiles.assign((size_t)size * size, 0);
 	m_Bridge.assign((size_t)size * size, 0);
 	m_Open.assign((size_t)size * size, 1);
+	m_NavMask.assign((size_t)size * size, 0);
 	m_Distance.assign((size_t)size * size, 0);
 	m_Cells.assign((size_t)size * size, std::vector<int>());
 	m_Objects.clear();
@@ -46,6 +47,41 @@ bool World::TileOpen(int tx, int ty) const
 	if (tx < 0 || ty < 0 || tx >= m_Size || ty >= m_Size)
 		return false;
 	return m_Open[(size_t)ty * m_Size + tx] != 0;
+}
+
+bool World::NavWalkable(int tx, int ty) const
+{
+	if (tx < 0 || ty < 0 || tx >= m_Size || ty >= m_Size)
+		return false;
+	return (m_NavMask[(size_t)ty * m_Size + tx] & 1) != 0;
+}
+
+bool World::NavCanStep(int tx, int ty, int dx, int dy) const
+{
+	const int nx = tx + dx, ny = ty + dy;
+	if (tx < 0 || ty < 0 || tx >= m_Size || ty >= m_Size ||
+		nx < 0 || ny < 0 || nx >= m_Size || ny >= m_Size)
+		return false;
+	if (dx == 0 && dy == 0)
+		return (m_NavMask[(size_t)ty * m_Size + tx] & 1) != 0;
+	if (dx != 0 && dy == 0)
+	{
+		const int mx = dx > 0 ? tx : tx - 1;
+		return (m_NavMask[(size_t)ty * m_Size + mx] & 2) != 0;
+	}
+	if (dx == 0 && dy != 0)
+	{
+		const int my = dy > 0 ? ty : ty - 1;
+		return (m_NavMask[(size_t)my * m_Size + tx] & 4) != 0;
+	}
+	// Diagonal: require all 4 edges around the shared corner and the corner itself to be clear.
+	const int cx = dx > 0 ? tx : tx - 1;
+	const int cy = dy > 0 ? ty : ty - 1;
+	return (m_NavMask[(size_t)ty * m_Size + cx] & 2) != 0 &&
+		(m_NavMask[(size_t)cy * m_Size + tx] & 4) != 0 &&
+		(m_NavMask[(size_t)ny * m_Size + cx] & 2) != 0 &&
+		(m_NavMask[(size_t)cy * m_Size + nx] & 4) != 0 &&
+		(m_NavMask[(size_t)cy * m_Size + cx] & 8) != 0;
 }
 
 int World::PathDistance(int tx, int ty) const
@@ -247,5 +283,35 @@ void World::BuildChunks()
 		const int cx = std::min(m_ChunkN - 1, std::max(0, (int)std::floor(m_Objects[i].x / CHUNK)));
 		const int cy = std::min(m_ChunkN - 1, std::max(0, (int)std::floor(m_Objects[i].y / CHUNK)));
 		m_Chunks[(size_t)cy * m_ChunkN + cx].push_back((int)i);
+	}
+}
+
+void World::BuildNavGrid()
+{
+	const int S = m_Size;
+	const float r = 0.3f;
+	m_NavMask.assign((size_t)S * S, 0);
+	for (int ty = 0; ty < S; ++ty)
+	{
+		for (int tx = 0; tx < S; ++tx)
+		{
+			if (!Blocked(tx + 0.5f, ty + 0.5f, r))
+				m_NavMask[(size_t)ty * S + tx] |= 1;
+		}
+	}
+	for (int ty = 0; ty < S; ++ty)
+	{
+		for (int tx = 0; tx < S; ++tx)
+		{
+			const size_t t = (size_t)ty * S + tx;
+			if (!(m_NavMask[t] & 1))
+				continue;
+			if (tx + 1 < S && (m_NavMask[t + 1] & 1) && !Blocked(tx + 1.0f, ty + 0.5f, r))
+				m_NavMask[t] |= 2;
+			if (ty + 1 < S && (m_NavMask[t + S] & 1) && !Blocked(tx + 0.5f, ty + 1.0f, r))
+				m_NavMask[t] |= 4;
+			if (tx + 1 < S && ty + 1 < S && !Blocked(tx + 1.0f, ty + 1.0f, r))
+				m_NavMask[t] |= 8;
+		}
 	}
 }

@@ -111,6 +111,27 @@ struct RumorSuspect
 	bool isPlayer = false;
 };
 
+struct RumorVillageStats
+{
+	int villages = 0;
+	std::vector<float> awareness;   // [root * villages + village]
+	std::vector<float> avgBelief;   // [root * villages + village]
+	float Awareness(int root, int v) const
+	{
+		if (root < 0 || v < 0 || v >= villages)
+			return 0.f;
+		const size_t idx = (size_t)root * villages + v;
+		return idx < awareness.size() ? awareness[idx] : 0.f;
+	}
+	float AvgBelief(int root, int v) const
+	{
+		if (root < 0 || v < 0 || v >= villages)
+			return 0.f;
+		const size_t idx = (size_t)root * villages + v;
+		return idx < avgBelief.size() ? avgBelief[idx] : 0.f;
+	}
+};
+
 class RumorSystem
 {
 public:
@@ -134,6 +155,7 @@ public:
 	std::string MoodKey(int village) const;        // calm / lively / uneasy / fear
 	float Awareness(int root, int village) const;  // share of living residents who know any version
 	float AvgBelief(int root, int village) const;
+	void ComputeVillageStats(RumorVillageStats& out) const;
 	const std::vector<Belief>& Beliefs(int npc) const { return m_Beliefs[npc]; }
 	const std::vector<Rumor>& All() const { return m_Rumors; }
 	const Rumor* Get(int id) const { return id >= 0 && id < (int)m_Rumors.size() ? &m_Rumors[id] : nullptr; }

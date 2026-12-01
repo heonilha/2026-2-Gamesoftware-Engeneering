@@ -103,6 +103,8 @@ public:
 	bool Blocked(float x, float y, float radius) const;
 	float Mask(int channel, float x, float y) const;
 	bool TileOpen(int tx, int ty) const;          // walkable and reachable from the hub
+	bool NavWalkable(int tx, int ty) const;       // collision-verified tile center (r = 0.3)
+	bool NavCanStep(int tx, int ty, int dx, int dy) const;
 	int PathDistance(int tx, int ty) const;       // BFS steps from the hub, -1 if closed
 	// Object indices bucketed in CHUNK x CHUNK tile chunks, for drawing only what is on screen.
 	int ChunksPerSide() const { return m_ChunkN; }
@@ -124,6 +126,7 @@ private:
 	void UploadMask(Renderer* renderer);
 	bool OnBridge(float x, float y) const;
 	void BuildChunks();
+	void BuildNavGrid();
 	// BFS over tile centers using only Blocked(); seen[t] = 1 for tiles reachable from the start.
 	void CollisionReachable(float startX, float startY, std::vector<unsigned char>& seen) const;
 
@@ -135,6 +138,7 @@ private:
 	std::vector<unsigned char> m_TreeTiles;
 	std::vector<unsigned char> m_Bridge;
 	std::vector<unsigned char> m_Open;
+	std::vector<unsigned char> m_NavMask;
 	std::vector<int> m_Distance;
 	std::vector<std::vector<int>> m_Cells;
 	std::vector<WorldObject> m_Objects;

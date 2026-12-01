@@ -262,22 +262,35 @@ void WorldScene::BotSpendPoints(Actor& a)
 int WorldScene::NearestMonsterFor(const Actor& a, float maxDist) const
 {
 	int best = -1;
-	float bestD = maxDist;
-	for (size_t i = 0; i < m_Monsters.size(); ++i)
+	float bestSq = maxDist * maxDist;
+	const int c0x = std::max(0, (int)std::floor((a.x - maxDist) / World::CHUNK));
+	const int c1x = std::min(m_GridN - 1, (int)std::floor((a.x + maxDist) / World::CHUNK));
+	const int c0y = std::max(0, (int)std::floor((a.y - maxDist) / World::CHUNK));
+	const int c1y = std::min(m_GridN - 1, (int)std::floor((a.y + maxDist) / World::CHUNK));
+	for (int gy = c0y; gy <= c1y; ++gy)
 	{
-		const Monster& m = m_Monsters[i];
-		if (m.state == MState::Dying || m.state == MState::Dead || m.spawnFx > 0.4f)
-			continue;
-		if ((int)i == a.ignoreMon && a.ignoreT > 0.f)
-			continue;
-		// stay away from monsters far above our level, elites only when clearly stronger
-		if (m.def->level > a.prog.level + 2 || (m.def->elite && a.prog.level <= m.def->level))
-			continue;
-		const float d = Len(m.x - a.x, m.y - a.y);
-		if (d < bestD)
+		for (int gx = c0x; gx <= c1x; ++gx)
 		{
-			bestD = d;
-			best = (int)i;
+			for (int mi : m_MonsterGrid[(size_t)gy * m_GridN + gx])
+			{
+				const Monster& m = m_Monsters[mi];
+				if (m.state == MState::Dying || m.state == MState::Dead || m.spawnFx > 0.4f)
+					continue;
+				if (mi == a.ignoreMon && a.ignoreT > 0.f)
+					continue;
+				// stay away from monsters far above our level, elites only when clearly stronger
+				if (m.def->level > a.prog.level + 2 || (m.def->elite && a.prog.level <= m.def->level))
+					continue;
+				const float dx = m.x - a.x, dy = m.y - a.y;
+				if (std::fabs(dx) > maxDist || std::fabs(dy) > maxDist)
+					continue;
+				const float dSq = dx * dx + dy * dy;
+				if (dSq < bestSq)
+				{
+					bestSq = dSq;
+					best = mi;
+				}
+			}
 		}
 	}
 	return best;

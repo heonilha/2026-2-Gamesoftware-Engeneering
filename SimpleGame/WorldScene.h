@@ -168,6 +168,8 @@ private:
 		int pathIdx = 0;
 		Vec2 goal;
 		float stuckT = 0.f;
+		bool repathed = false;
+		float repathCd = 0.f;
 		int chatWith = -1;                 // npc index
 		float chatCd = 0.f;
 		float bubbleT = -1.f;              // speech bubble while chatting / reacting
@@ -280,6 +282,8 @@ private:
 
 	// ---- simulation (WorldScene.cpp)
 	void UpdateWorld(float dt);
+	void RebuildActorGrid();
+	void RebuildMonsterGrid();
 	void UpdateActor(Actor& a, float dt);
 	void UpdateLocal(Actor& a, float dt);
 	void MoveActor(Actor& a, float dwx, float dwy, bool* blocked);
@@ -318,6 +322,8 @@ private:
 	std::wstring VillagerName(NpcRole role, bool female);
 	void UpdateNpc(Actor& a, float dt);
 	void NpcPickTask(Npc& n, Actor& a);
+	bool LineWalkable(Vec2 a, Vec2 b) const;
+	bool FindPath(Vec2 start, Vec2 goal, std::vector<Vec2>& outPath);
 	bool NpcGo(Npc& n, const Actor& a, Vec2 goal, bool viaPlaza);
 	bool NpcFollow(Npc& n, Actor& a, float dt, float speed);   // true when the path is done
 	void NpcFace(Actor& a, float x, float y);
@@ -412,6 +418,20 @@ private:
 	int m_TalkNpc = -1;
 	float m_SocialT = 0.f;
 	float m_SuspectT = 0.f;
+	float m_OverheardCd = 0.f;
+
+	struct NavScratch
+	{
+		std::vector<uint32_t> seenGen;
+		std::vector<uint32_t> closedGen;
+		std::vector<float> gScore;
+		std::vector<int> parent;
+		uint32_t gen = 0;
+	};
+	NavScratch m_Nav;
+	int m_GridN = 0;
+	std::vector<std::vector<int>> m_ActorGrid;
+	std::vector<std::vector<int>> m_MonsterGrid;
 
 	int m_CurrentVillage = -1;
 	std::vector<unsigned char> m_Visited;

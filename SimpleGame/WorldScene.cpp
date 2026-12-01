@@ -109,6 +109,11 @@ WorldScene::WorldScene(GameContext& ctx, bool newGame)
 	m_Dialogue.onChoose = [this](const DialogueChoice& c) { OnDialogueChoose(c); };
 	// continuing: the villages remember the dead, the stories and the player's first words
 	const bool restored = !newGame && LoadWorld();
+	m_GridN = (m_World.Size() + World::CHUNK - 1) / World::CHUNK;
+	m_ActorGrid.resize((size_t)m_GridN * m_GridN);
+	m_MonsterGrid.resize((size_t)m_GridN * m_GridN);
+	RebuildActorGrid();
+	RebuildMonsterGrid();
 
 	WorldView::Follow(m_Cam, Me().x, Me().y, 0.f, true);
 	if (newGame)
@@ -289,12 +294,49 @@ void WorldScene::Update(float dt)
 	UpdateObjectives();
 }
 
+void WorldScene::RebuildActorGrid()
+{
+	for (std::vector<int>& cell : m_ActorGrid)
+		cell.clear();
+	if (m_GridN <= 0)
+		return;
+	for (size_t i = 0; i < m_Actors.size(); ++i)
+	{
+		const Actor& a = m_Actors[i];
+		if (!Alive(a))
+			continue;
+		const int cx = std::min(m_GridN - 1, std::max(0, (int)std::floor(a.x / World::CHUNK)));
+		const int cy = std::min(m_GridN - 1, std::max(0, (int)std::floor(a.y / World::CHUNK)));
+		m_ActorGrid[(size_t)cy * m_GridN + cx].push_back((int)i);
+	}
+}
+
+void WorldScene::RebuildMonsterGrid()
+{
+	for (std::vector<int>& cell : m_MonsterGrid)
+		cell.clear();
+	if (m_GridN <= 0)
+		return;
+	for (size_t i = 0; i < m_Monsters.size(); ++i)
+	{
+		const Monster& m = m_Monsters[i];
+		if (m.state == MState::Dying || m.state == MState::Dead)
+			continue;
+		const int cx = std::min(m_GridN - 1, std::max(0, (int)std::floor(m.x / World::CHUNK)));
+		const int cy = std::min(m_GridN - 1, std::max(0, (int)std::floor(m.y / World::CHUNK)));
+		m_MonsterGrid[(size_t)cy * m_GridN + cx].push_back((int)i);
+	}
+}
+
 void WorldScene::UpdateWorld(float dt)
 {
+	RebuildMonsterGrid();
 	for (Actor& a : m_Actors)
 		UpdateActor(a, dt);
+	RebuildActorGrid();
 	for (Monster& m : m_Monsters)
 		UpdateMonster(m, dt);
+	RebuildMonsterGrid();
 
 	// soft separation so packs do not stack on one spot
 	for (size_t i = 0; i < m_Monsters.size(); ++i)
@@ -302,29 +344,41 @@ void WorldScene::UpdateWorld(float dt)
 		Monster& a = m_Monsters[i];
 		if (a.state == MState::Dying || a.state == MState::Dead)
 			continue;
-		for (size_t j = i + 1; j < m_Monsters.size(); ++j)
+		const int cx = std::min(m_GridN - 1, std::max(0, (int)std::floor(a.x / World::CHUNK)));
+		const int cy = std::min(m_GridN - 1, std::max(0, (int)std::floor(a.y / World::CHUNK)));
+		const int x0 = std::max(0, cx - 1), x1 = std::min(m_GridN - 1, cx + 1);
+		const int y0 = std::max(0, cy - 1), y1 = std::min(m_GridN - 1, cy + 1);
+		for (int gy = y0; gy <= y1; ++gy)
 		{
-			Monster& b = m_Monsters[j];
-			if (b.state == MState::Dying || b.state == MState::Dead)
-				continue;
-			const float dx = b.x - a.x, dy = b.y - a.y;
-			if (std::fabs(dx) > 2.f || std::fabs(dy) > 2.f)
-				continue;
-			const float d = Len(dx, dy);
-			const float minD = a.def->radius + b.def->radius;
-			if (d < minD && d > 1e-4f)
+			for (int gx = x0; gx <= x1; ++gx)
 			{
-				const float push = (minD - d) * 0.5f;
-				const float nx = dx / d * push, ny = dy / d * push;
-				if (!m_World.Blocked(a.x - nx, a.y - ny, a.def->radius))
+				for (int j : m_MonsterGrid[(size_t)gy * m_GridN + gx])
 				{
-					a.x -= nx;
-					a.y -= ny;
-				}
-				if (!m_World.Blocked(b.x + nx, b.y + ny, b.def->radius))
-				{
-					b.x += nx;
-					b.y += ny;
+					if (j <= (int)i)
+						continue;
+					Monster& b = m_Monsters[j];
+					if (b.state == MState::Dying || b.state == MState::Dead)
+						continue;
+					const float dx = b.x - a.x, dy = b.y - a.y;
+					if (std::fabs(dx) > 2.f || std::fabs(dy) > 2.f)
+						continue;
+					const float d = Len(dx, dy);
+					const float minD = a.def->radius + b.def->radius;
+					if (d < minD && d > 1e-4f)
+					{
+						const float push = (minD - d) * 0.5f;
+						const float nx = dx / d * push, ny = dy / d * push;
+						if (!m_World.Blocked(a.x - nx, a.y - ny, a.def->radius))
+						{
+							a.x -= nx;
+							a.y -= ny;
+						}
+						if (!m_World.Blocked(b.x + nx, b.y + ny, b.def->radius))
+						{
+							b.x += nx;
+							b.y += ny;
+						}
+					}
 				}
 			}
 		}
@@ -896,14 +950,25 @@ void WorldScene::MoveMonster(Monster& m, float dx, float dy, bool* blocked)
 			return false;
 		// never push into a player; the attack contact check happens before this distance
 		const float minD = r + PLAYER_RADIUS;
-		for (const Actor& a : m_Actors)
+		const int c0x = std::max(0, (int)std::floor((x - 1.5f) / World::CHUNK));
+		const int c1x = std::min(m_GridN - 1, (int)std::floor((x + 1.5f) / World::CHUNK));
+		const int c0y = std::max(0, (int)std::floor((y - 1.5f) / World::CHUNK));
+		const int c1y = std::min(m_GridN - 1, (int)std::floor((y + 1.5f) / World::CHUNK));
+		for (int gy = c0y; gy <= c1y; ++gy)
 		{
-			if (!Alive(a) || std::fabs(x - a.x) > 1.5f || std::fabs(y - a.y) > 1.5f)
-				continue;
-			const float pdx = x - a.x, pdy = y - a.y;
-			const float nd = pdx * pdx + pdy * pdy;
-			if (nd < minD * minD && nd <= (m.x - a.x) * (m.x - a.x) + (m.y - a.y) * (m.y - a.y))
-				return false;
+			for (int gx = c0x; gx <= c1x; ++gx)
+			{
+				for (int ai : m_ActorGrid[(size_t)gy * m_GridN + gx])
+				{
+					const Actor& a = m_Actors[ai];
+					if (!Alive(a) || std::fabs(x - a.x) > 1.5f || std::fabs(y - a.y) > 1.5f)
+						continue;
+					const float pdx = x - a.x, pdy = y - a.y;
+					const float nd = pdx * pdx + pdy * pdy;
+					if (nd < minD * minD && nd <= (m.x - a.x) * (m.x - a.x) + (m.y - a.y) * (m.y - a.y))
+						return false;
+				}
+			}
 		}
 		return true;
 	};
@@ -980,17 +1045,28 @@ void WorldScene::UpdateMonster(Monster& m, float dt)
 		m.target = -1;
 	if (m.target < 0 && (m.state == MState::Idle || m.state == MState::Wander))
 	{
-		float best = def.aggro;
-		for (const Actor& a : m_Actors)
+		float bestSq = def.aggro * def.aggro;
+		const int c0x = std::max(0, (int)std::floor((m.x - def.aggro) / World::CHUNK));
+		const int c1x = std::min(m_GridN - 1, (int)std::floor((m.x + def.aggro) / World::CHUNK));
+		const int c0y = std::max(0, (int)std::floor((m.y - def.aggro) / World::CHUNK));
+		const int c1y = std::min(m_GridN - 1, (int)std::floor((m.y + def.aggro) / World::CHUNK));
+		for (int gy = c0y; gy <= c1y; ++gy)
 		{
-			const float dx = a.x - m.x, dy = a.y - m.y;
-			if (std::fabs(dx) > best || std::fabs(dy) > best || !Alive(a) || IsSpecial(a))
-				continue;
-			const float d = Len(dx, dy);
-			if (d < best)
+			for (int gx = c0x; gx <= c1x; ++gx)
 			{
-				best = d;
-				m.target = Index(a);
+				for (int ai : m_ActorGrid[(size_t)gy * m_GridN + gx])
+				{
+					const Actor& a = m_Actors[ai];
+					const float dx = a.x - m.x, dy = a.y - m.y;
+					if (std::fabs(dx) > def.aggro || std::fabs(dy) > def.aggro || !Alive(a) || IsSpecial(a))
+						continue;
+					const float dSq = dx * dx + dy * dy;
+					if (dSq < bestSq)
+					{
+						bestSq = dSq;
+						m.target = ai;
+					}
+				}
 			}
 		}
 	}
@@ -1565,7 +1641,8 @@ void WorldScene::Render()
 		WorldView::Actor pa;
 		pa.wx = ac.x;
 		pa.wy = ac.y;
-		pa.seeThroughSource = ac.local || std::hypot(ac.x - Me().x, ac.y - Me().y) < 10.f;
+		const float adx = ac.x - viewX, ady = ac.y - viewY;
+		pa.seeThroughSource = ac.local || (adx * adx + ady * ady < 100.f);
 		pa.shadow = [this, i](float sx, float sy) {
 			if (Alive(m_Actors[i]))
 				m_Ctx.atlas.Draw(m_R, m_Shadow, sx, sy, Color(1.f, 1.f, 1.f, 0.9f), false, 0.85f);
@@ -1590,8 +1667,8 @@ void WorldScene::Render()
 		};
 		a.draw = [this, i](float sx, float sy) { DrawMonster(m_Monsters[i], sx, sy); };
 		// keep monsters that matter in view readable when they walk behind trees
-		const float near = std::hypot(m.x - Me().x, m.y - Me().y);
-		if (m.def->elite || (near < 9.f && m.state != MState::Idle && m.state != MState::Wander))
+		const float ndx = m.x - viewX, ndy = m.y - viewY;
+		if (m.def->elite || (m.state != MState::Idle && m.state != MState::Wander && ndx * ndx + ndy * ndy < 81.f))
 		{
 			a.seeThroughSource = true;
 			a.seeHalfWidth = 28.f * m.def->scale;
@@ -1909,9 +1986,11 @@ void WorldScene::SetupDebug(int scene)
 		for (float t = 0.f; t < seconds; t += 1.f / 30.f)
 		{
 			m_Time += 1.f / 30.f;
+			RebuildMonsterGrid();
 			for (Actor& a : m_Actors)
 				if (!a.local)
 					UpdateActor(a, 1.f / 30.f);
+			RebuildActorGrid();
 			NpcSocial(1.f / 30.f);
 			UpdateRumors(1.f / 30.f);
 		}

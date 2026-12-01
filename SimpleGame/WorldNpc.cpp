@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "TextUtil.h"
 
@@ -326,53 +327,257 @@ void WorldScene::NpcSay(Npc& n, const std::wstring& text, float time, bool rumor
 	n.bubbleAboutPlayer = aboutPlayer;
 }
 
-// Walk to a spot; inside a village, cut through the plaza instead of across the houses.
+// Walk to a spot; plan an A* route over the collision-verified tile grid and smooth it.
+bool WorldScene::LineWalkable(Vec2 a, Vec2 b) const
+{
+	const float dx = b.x - a.x, dy = b.y - a.y;
+	const float dist = Len(dx, dy);
+	if (dist < 1e-4f)
+		return !m_World.Blocked(b.x, b.y, PLAYER_RADIUS);
+	const int steps = std::max(1, (int)std::ceil(dist / 0.25f));
+	for (int i = 1; i <= steps; ++i)
+	{
+		const float t = (float)i / steps;
+		if (m_World.Blocked(a.x + dx * t, a.y + dy * t, PLAYER_RADIUS))
+			return false;
+	}
+	return true;
+}
+
+bool WorldScene::FindPath(Vec2 start, Vec2 goal, std::vector<Vec2>& outPath)
+{
+	outPath.clear();
+	const int S = m_World.Size();
+	auto clampTile = [S](float v) { return std::max(0, std::min(S - 1, (int)std::floor(v))); };
+	auto nearestWalkable = [&](float wx, float wy, int tx, int ty, bool checkLine) -> int {
+		if (m_World.NavWalkable(tx, ty) && (!checkLine || LineWalkable({ wx, wy }, { tx + 0.5f, ty + 0.5f })))
+			return ty * S + tx;
+		int best = -1;
+		float bestD = 1e9f;
+		for (int r = 1; r <= 3 && best < 0; ++r)
+		{
+			for (int oy = -r; oy <= r; ++oy)
+			{
+				for (int ox = -r; ox <= r; ++ox)
+				{
+					const int nx = tx + ox, ny = ty + oy;
+					if (!m_World.NavWalkable(nx, ny))
+						continue;
+					const Vec2 c = { nx + 0.5f, ny + 0.5f };
+					if (checkLine && !LineWalkable({ wx, wy }, c))
+						continue;
+					const float d = (c.x - wx) * (c.x - wx) + (c.y - wy) * (c.y - wy);
+					if (d < bestD)
+					{
+						bestD = d;
+						best = ny * S + nx;
+					}
+				}
+			}
+		}
+		if (best < 0 && checkLine)
+		{
+			for (int r = 0; r <= 3 && best < 0; ++r)
+			{
+				for (int oy = -r; oy <= r; ++oy)
+				{
+					for (int ox = -r; ox <= r; ++ox)
+					{
+						const int nx = tx + ox, ny = ty + oy;
+						if (!m_World.NavWalkable(nx, ny))
+							continue;
+						const float cx = nx + 0.5f - wx, cy = ny + 0.5f - wy;
+						const float d = cx * cx + cy * cy;
+						if (d < bestD)
+						{
+							bestD = d;
+							best = ny * S + nx;
+						}
+					}
+				}
+			}
+		}
+		return best;
+	};
+
+	const bool goalExact = !m_World.Blocked(goal.x, goal.y, PLAYER_RADIUS);
+	const int st = nearestWalkable(start.x, start.y, clampTile(start.x), clampTile(start.y), true);
+	const int gt = nearestWalkable(goal.x, goal.y, clampTile(goal.x), clampTile(goal.y), goalExact);
+	if (st < 0 || gt < 0)
+	{
+		outPath.push_back(goal);
+		return false;
+	}
+	const Vec2 finalGoal = goalExact ? goal : Vec2{ gt % S + 0.5f, gt / S + 0.5f };
+	if (Dist(start, finalGoal) < 20.f && LineWalkable(start, finalGoal))
+	{
+		outPath.push_back(finalGoal);
+		return true;
+	}
+	if (st == gt)
+	{
+		const Vec2 mid = { gt % S + 0.5f, gt / S + 0.5f };
+		if (Dist(start, mid) > 0.1f && !LineWalkable(start, finalGoal))
+			outPath.push_back(mid);
+		outPath.push_back(finalGoal);
+		return true;
+	}
+
+	const size_t total = (size_t)S * S;
+	if (m_Nav.seenGen.size() != total || m_Nav.gen == 0xffffffffu)
+	{
+		m_Nav.seenGen.assign(total, 0);
+		m_Nav.closedGen.assign(total, 0);
+		m_Nav.gScore.assign(total, 0.f);
+		m_Nav.parent.assign(total, -1);
+		m_Nav.gen = 1;
+	}
+	else
+		++m_Nav.gen;
+	const uint32_t gen = m_Nav.gen;
+	const int gx = gt % S, gy = gt / S;
+	auto heuristic = [gx, gy](int x, int y) -> float {
+		const float adx = (float)std::abs(x - gx), ady = (float)std::abs(y - gy);
+		return (std::max(adx, ady) + 0.41421356f * std::min(adx, ady)) * 1.001f;
+	};
+
+	struct NavNode { float f; int tile; };
+	auto cmp = [](const NavNode& a, const NavNode& b) { return a.f > b.f; };
+	std::vector<NavNode> open;
+	open.reserve(256);
+
+	m_Nav.seenGen[st] = gen;
+	m_Nav.gScore[st] = 0.f;
+	m_Nav.parent[st] = -1;
+	float bestH = heuristic(st % S, st / S);
+	int bestNode = st;
+	open.push_back({ bestH, st });
+
+	static const int NB[8][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } };
+	static const float COST[8] = { 1.f, 1.f, 1.f, 1.f, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
+	bool reached = false;
+	int expanded = 0;
+	while (!open.empty() && expanded < 16000)
+	{
+		std::pop_heap(open.begin(), open.end(), cmp);
+		const int cur = open.back().tile;
+		open.pop_back();
+		if (m_Nav.closedGen[cur] == gen)
+			continue;
+		m_Nav.closedGen[cur] = gen;
+		if (cur == gt)
+		{
+			reached = true;
+			break;
+		}
+		++expanded;
+		const int cx = cur % S, cy = cur / S;
+		const float curG = m_Nav.gScore[cur];
+		for (int k = 0; k < 8; ++k)
+		{
+			if (!m_World.NavCanStep(cx, cy, NB[k][0], NB[k][1]))
+				continue;
+			const int nx = cx + NB[k][0], ny = cy + NB[k][1];
+			const int nt = ny * S + nx;
+			if (m_Nav.closedGen[nt] == gen)
+				continue;
+			const float ng = curG + COST[k];
+			if (m_Nav.seenGen[nt] != gen || ng < m_Nav.gScore[nt])
+			{
+				m_Nav.seenGen[nt] = gen;
+				m_Nav.gScore[nt] = ng;
+				m_Nav.parent[nt] = cur;
+				const float h = heuristic(nx, ny);
+				if (h < bestH)
+				{
+					bestH = h;
+					bestNode = nt;
+				}
+				open.push_back({ ng + h, nt });
+				std::push_heap(open.begin(), open.end(), cmp);
+			}
+		}
+	}
+
+	const int endNode = reached ? gt : bestNode;
+	if (endNode == st)
+	{
+		outPath.push_back(finalGoal);
+		return reached;
+	}
+	std::vector<Vec2> raw;
+	for (int t = endNode; t >= 0 && t != st; t = m_Nav.parent[t])
+		raw.push_back({ t % S + 0.5f, t / S + 0.5f });
+	std::reverse(raw.begin(), raw.end());
+	if (reached && goalExact && (raw.empty() || Dist(raw.back(), finalGoal) > 0.05f))
+		raw.push_back(finalGoal);
+
+	// Greedy string-pulling within a bounded lookahead so waypoints stay minimal and O(N).
+	Vec2 cur = start;
+	size_t idx = 0;
+	while (idx < raw.size())
+	{
+		size_t farthest = idx;
+		const size_t limit = std::min(raw.size() - 1, idx + 28);
+		for (size_t j = limit; j > idx; --j)
+		{
+			if (LineWalkable(cur, raw[j]))
+			{
+				farthest = j;
+				break;
+			}
+		}
+		outPath.push_back(raw[farthest]);
+		cur = raw[farthest];
+		idx = farthest + 1;
+	}
+	return reached;
+}
+
 bool WorldScene::NpcGo(Npc& n, const Actor& a, Vec2 goal, bool viaPlaza)
 {
-	n.path.clear();
+	(void)viaPlaza;
 	n.pathIdx = 0;
 	n.goal = goal;
 	n.stuckT = 0.f;
-	const int v = VillageAt(a.x, a.y);
-	if (viaPlaza && v >= 0)
-	{
-		const Vec2 c = m_Layout.villages[v].center;
-		const Vec2 from = { a.x - c.x, a.y - c.y }, to = { goal.x - c.x, goal.y - c.y };
-		const float lf = Len(from.x, from.y), lt = Len(to.x, to.y);
-		if (lf > 5.f && lt > 5.f && (from.x * to.x + from.y * to.y) / (lf * lt) < 0.35f)
-			n.path.push_back({ c.x + to.x / lt * 3.3f, c.y + to.y / lt * 3.3f });
-	}
-	n.path.push_back(goal);
-	return true;
+	n.repathed = false;
+	return FindPath({ a.x, a.y }, goal, n.path);
 }
 
 bool WorldScene::NpcFollow(Npc& n, Actor& a, float dt, float speed)
 {
-	if (n.pathIdx >= (int)n.path.size())
-		return true;
-	const Vec2 t = n.path[n.pathIdx];
-	const float dx = t.x - a.x, dy = t.y - a.y;
-	const float d = Len(dx, dy);
-	if (d < 0.25f)
+	while (n.pathIdx < (int)n.path.size())
 	{
+		const Vec2 t = n.path[n.pathIdx];
+		const float dx = t.x - a.x, dy = t.y - a.y;
+		const float d = Len(dx, dy);
+		if (d >= 0.25f)
+		{
+			const float step = std::min(d, speed * dt);
+			bool blocked = false;
+			MoveActor(a, dx / d * step, dy / d * step, &blocked);
+			a.moving = true;
+			a.animT += dt;
+			a.facing = FacingFromScreen((dx - dy) * HW, (dx + dy) * HH);
+			n.stuckT = blocked ? n.stuckT + dt : std::max(0.f, n.stuckT - dt);
+			if (n.stuckT > 0.9f)
+			{
+				n.stuckT = 0.f;
+				if (!n.repathed && n.task == NpcTask::Walk)
+				{
+					n.repathed = true;
+					FindPath({ a.x, a.y }, n.goal, n.path);
+					n.pathIdx = 0;
+					return n.path.empty();
+				}
+				++n.pathIdx;
+				return n.pathIdx >= (int)n.path.size();
+			}
+			return false;
+		}
 		++n.pathIdx;
-		return n.pathIdx >= (int)n.path.size();
 	}
-	const float step = std::min(d, speed * dt);
-	bool blocked = false;
-	MoveActor(a, dx / d * step, dy / d * step, &blocked);
-	a.moving = true;
-	a.animT += dt;
-	a.facing = FacingFromScreen((dx - dy) * HW, (dx + dy) * HH);
-	n.stuckT = blocked ? n.stuckT + dt : std::max(0.f, n.stuckT - dt);
-	if (n.stuckT > 1.2f)
-	{
-		// something is in the way: give up on this waypoint
-		n.stuckT = 0.f;
-		++n.pathIdx;
-		return n.pathIdx >= (int)n.path.size();
-	}
-	return false;
+	return true;
 }
 
 void WorldScene::NpcPickTask(Npc& n, Actor& a)
@@ -417,22 +622,41 @@ void WorldScene::NpcPickTask(Npc& n, Actor& a)
 		}
 		if (!road && !options.empty())
 			road = options[(size_t)(Rand01() * options.size()) % options.size()];
-		if (road)
+		if (road && !road->pts.empty())
 		{
 			dest = road->a == here ? road->b : road->a;
+			const VillageLayout& sl = m_Layout.villages[here];
+			const VillageLayout& dl = m_Layout.villages[dest];
+			std::vector<Vec2> roadPts;
+			if (road->a == here)
+				roadPts.assign(road->pts.begin(), road->pts.end());
+			else
+				roadPts.assign(road->pts.rbegin(), road->pts.rend());
+			// Skip road endpoints overlapping the plaza well.
+			size_t r0 = 0;
+			while (r0 + 1 < roadPts.size() && (Dist(roadPts[r0], sl.center) < 2.2f || m_World.Blocked(roadPts[r0].x, roadPts[r0].y, PLAYER_RADIUS)))
+				++r0;
+			size_t r1 = roadPts.size();
+			while (r1 > r0 + 1 && (Dist(roadPts[r1 - 1], dl.center) < 2.2f || m_World.Blocked(roadPts[r1 - 1].x, roadPts[r1 - 1].y, PLAYER_RADIUS)))
+				--r1;
+
 			n.path.clear();
 			n.pathIdx = 0;
-			if (road->a == here)
-				n.path.assign(road->pts.begin(), road->pts.end());
-			else
-				n.path.assign(road->pts.rbegin(), road->pts.rend());
-			const VillageLayout& dl = m_Layout.villages[dest];
+			FindPath({ a.x, a.y }, roadPts[r0], n.path);
+			for (size_t k = r0 + 1; k < r1; ++k)
+				n.path.push_back(roadPts[k]);
+			Vec2 destSpot = { dl.center.x + 2.f, dl.center.y + 2.f };
 			if (!dl.gather.empty())
-				n.path.push_back(dl.gather[(size_t)(Rand01() * dl.gather.size()) % dl.gather.size()]);
+				destSpot = dl.gather[(size_t)(Rand01() * dl.gather.size()) % dl.gather.size()];
+			std::vector<Vec2> tail;
+			FindPath(roadPts[r1 - 1], destSpot, tail);
+			n.path.insert(n.path.end(), tail.begin(), tail.end());
+			n.goal = destSpot;
 			n.destVillage = dest;
 			n.task = NpcTask::Travel;
 			n.taskT = 400.f;
 			n.stuckT = 0.f;
+			n.repathed = false;
 			return;
 		}
 	}
@@ -505,6 +729,8 @@ void WorldScene::NpcPickTask(Npc& n, Actor& a)
 		{
 			const Actor& oa = m_Actors[m_Npcs[cands[(size_t)(Rand01() * cands.size()) % cands.size()]].actor];
 			goal = { oa.x + (Rand01() - 0.5f) * 1.4f, oa.y + 1.f };
+			if (m_World.Blocked(goal.x, goal.y, PLAYER_RADIUS))
+				goal = { oa.x, oa.y };
 			n.linger = 3.f;
 		}
 	}
@@ -520,6 +746,7 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 	n.chatCd -= dt;
 	n.assaultCd -= dt;
 	n.stayT -= dt;
+	n.repathCd = std::max(0.f, n.repathCd - dt);
 	if (n.bubbleT > 0.f)
 		n.bubbleT -= dt;
 	n.fearT = std::max(0.f, n.fearT - dt);
@@ -535,16 +762,50 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 		const VillageLayout& home = m_Layout.villages[n.village];
 		if (a.foeT > 0.f && Alive(f) && Len(f.x - home.center.x, f.y - home.center.y) < home.radius + GUARD_CHASE)
 		{
-			n.task = NpcTask::Defend;
+			if (n.task != NpcTask::Defend)
+			{
+				n.task = NpcTask::Defend;
+				n.path.clear();
+				n.pathIdx = 0;
+				n.stuckT = 0.f;
+			}
 			const float dx = f.x - a.x, dy = f.y - a.y, d = Len(dx, dy);
 			if (d > ATTACK_RANGE * 0.75f)
 			{
-				const float step = std::min(d, NPC_RUN * (a.attackT >= 0.f ? 0.35f : 1.f) * dt);
-				MoveActor(a, dx / d * step, dy / d * step, nullptr);
-				a.moving = true;
-				a.animT += dt;
-				if (a.attackT < 0.f)
-					NpcFace(a, f.x, f.y);
+				const float runSpeed = NPC_RUN * (a.attackT >= 0.f ? 0.35f : 1.f);
+				if (n.repathCd <= 0.f && LineWalkable({ a.x, a.y }, { f.x, f.y }))
+				{
+					n.path.clear();
+					n.pathIdx = 0;
+				}
+				if (n.pathIdx < (int)n.path.size())
+				{
+					NpcFollow(n, a, dt, runSpeed);
+					if (n.repathCd <= 0.f)
+					{
+						FindPath({ a.x, a.y }, { f.x, f.y }, n.path);
+						n.pathIdx = 0;
+						n.repathCd = 0.55f;
+					}
+				}
+				else
+				{
+					const float step = std::min(d, runSpeed * dt);
+					bool blocked = false;
+					MoveActor(a, dx / d * step, dy / d * step, &blocked);
+					a.moving = true;
+					a.animT += dt;
+					if (a.attackT < 0.f)
+						NpcFace(a, f.x, f.y);
+					n.stuckT = blocked ? n.stuckT + dt : std::max(0.f, n.stuckT - dt);
+					if (n.stuckT > 0.25f && n.repathCd <= 0.f)
+					{
+						n.stuckT = 0.f;
+						FindPath({ a.x, a.y }, { f.x, f.y }, n.path);
+						n.pathIdx = 0;
+						n.repathCd = 0.55f;
+					}
+				}
 			}
 			else if (a.attackT < 0.f && a.swingCd <= 0.f && CanAttack(a, f))
 			{
@@ -562,28 +823,41 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 		{
 			n.task = NpcTask::Idle;
 			n.taskT = 0.5f;
+			n.path.clear();
+			n.pathIdx = 0;
 		}
 	}
 
 	// running for their life
 	if (n.fearT > 0.f && !n.stationary && n.task != NpcTask::Talk)
 	{
+		const bool entered = n.task != NpcTask::Flee;
 		n.task = NpcTask::Flee;
-		Vec2 goal = n.home;
-		if (Dist(goal, { n.fearX, n.fearY }) < 4.f || Dist(goal, { a.x, a.y }) < 0.6f)
+		const float fearDist = Dist({ a.x, a.y }, { n.fearX, n.fearY });
+		if (entered || (n.pathIdx >= (int)n.path.size() && fearDist < 5.f) || (n.stuckT > 0.4f && n.repathCd <= 0.f))
 		{
-			const float dx = a.x - n.fearX, dy = a.y - n.fearY, d = std::max(0.1f, Len(dx, dy));
-			goal = { a.x + dx / d * 4.f, a.y + dy / d * 4.f };
+			Vec2 goal = n.home;
+			if (Dist(goal, { n.fearX, n.fearY }) < 4.f || Dist(goal, { a.x, a.y }) < 1.f)
+			{
+				const float baseAng = std::atan2(a.y - n.fearY, a.x - n.fearX);
+				goal = { a.x + std::cos(baseAng) * 5.f, a.y + std::sin(baseAng) * 5.f };
+				for (int k = 0; k < 7; ++k)
+				{
+					const float off = ((k + 1) / 2) * (k % 2 ? 0.55f : -0.55f);
+					const float ang = baseAng + off;
+					const Vec2 cand = { a.x + std::cos(ang) * 6.f, a.y + std::sin(ang) * 6.f };
+					if (!m_World.Blocked(cand.x, cand.y, PLAYER_RADIUS))
+					{
+						goal = cand;
+						break;
+					}
+				}
+			}
+			NpcGo(n, a, goal, false);
+			n.repathCd = 0.6f;
 		}
-		const float dx = goal.x - a.x, dy = goal.y - a.y, d = Len(dx, dy);
-		if (d > 0.3f)
-		{
-			const float step = std::min(d, NPC_RUN * dt);
-			MoveActor(a, dx / d * step, dy / d * step, nullptr);
-			a.moving = true;
-			a.animT += dt;
-			NpcFace(a, goal.x, goal.y);
-		}
+		if (n.pathIdx < (int)n.path.size())
+			NpcFollow(n, a, dt, NPC_RUN);
 		return;
 	}
 	if (n.task == NpcTask::Flee)
@@ -636,22 +910,27 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 
 	// idle: a polite glance at a passer-by, keep away from someone they fear
 	const float pdx = me.x - a.x, pdy = me.y - a.y;
-	const float pd = Len(pdx, pdy);
-	if (pd < 3.5f && Alive(me))
+	if (std::fabs(pdx) < 3.5f && std::fabs(pdy) < 3.5f && Alive(me))
 	{
-		const int v = n.village;
-		const Belief* b = m_Rumors.AboutActor(a.npc, 0);
-		const bool wary = b && m_Rumors.Get(b->rumor)->def->valence < 0.f && (m_Rumors.Mood(v).trust < 35.f || b->witnessed);
-		if (wary && !n.stationary && pd < 2.6f)
+		const float pd = Len(pdx, pdy);
+		if (pd < 3.5f)
 		{
-			n.fearT = 1.5f;
-			n.fearX = me.x;
-			n.fearY = me.y;
-			if (n.bubbleT <= 0.f)
-				NpcSay(n, L"…가까이 오지 마세요.", 2.f, false, false);
-			return;
+			const int v = n.village;
+			const Belief* b = m_Rumors.AboutActor(a.npc, 0);
+			const bool wary = b && m_Rumors.Get(b->rumor)->def->valence < 0.f && (m_Rumors.Mood(v).trust < 35.f || b->witnessed);
+			if (wary && !n.stationary && pd < 2.6f)
+			{
+				n.fearT = 1.5f;
+				n.fearX = me.x;
+				n.fearY = me.y;
+				if (n.bubbleT <= 0.f)
+					NpcSay(n, L"…가까이 오지 마세요.", 2.f, false, false);
+				return;
+			}
+			NpcFace(a, me.x, me.y);
 		}
-		NpcFace(a, me.x, me.y);
+		else if (n.stationary)
+			a.facing = n.postFacing;
 	}
 	else if (n.stationary)
 		a.facing = n.postFacing;
@@ -668,76 +947,88 @@ void WorldScene::NpcSocial(float dt)
 	if (m_SocialT < SOCIAL_STEP)
 		return;
 	m_SocialT = 0.f;
-	static float overheardCd = 0.f;
-	overheardCd = std::max(0.f, overheardCd - SOCIAL_STEP);
+	m_OverheardCd = std::max(0.f, m_OverheardCd - SOCIAL_STEP);
 	const Actor& me = Me();
+	const int V = (int)m_Layout.villages.size();
+	std::vector<std::vector<int>> byVillage(V);
 
-	auto available = [&](const Npc& n) {
-		const Actor& a = m_Actors[n.actor];
-		return Alive(a) && n.task == NpcTask::Idle && n.chatCd <= 0.f && n.fearT <= 0.f;
-	};
 	for (size_t i = 0; i < m_Npcs.size(); ++i)
 	{
-		Npc& ni = m_Npcs[i];
-		if (!available(ni))
+		const Npc& n = m_Npcs[i];
+		const Actor& a = m_Actors[n.actor];
+		if (!Alive(a) || n.task != NpcTask::Idle || n.chatCd > 0.f || n.fearT > 0.f)
 			continue;
-		Actor& ai = m_Actors[ni.actor];
-		const int v = VillageAt(ai.x, ai.y);
-		if (v < 0)
-			continue;
-		for (size_t j = i + 1; j < m_Npcs.size(); ++j)
+		const int v = VillageAt(a.x, a.y);
+		if (v >= 0)
+			byVillage[v].push_back((int)i);
+	}
+
+	for (int v = 0; v < V; ++v)
+	{
+		const std::vector<int>& list = byVillage[v];
+		const float gossip = m_Def.villages[v].gossip;
+		for (size_t aIdx = 0; aIdx < list.size(); ++aIdx)
 		{
-			Npc& nj = m_Npcs[j];
-			if (!available(nj))
+			const int i = list[aIdx];
+			Npc& ni = m_Npcs[i];
+			if (ni.task != NpcTask::Idle || ni.chatCd > 0.f)
 				continue;
-			Actor& aj = m_Actors[nj.actor];
-			if (std::fabs(ai.x - aj.x) > CHAT_RANGE || std::fabs(ai.y - aj.y) > CHAT_RANGE || Len(ai.x - aj.x, ai.y - aj.y) > CHAT_RANGE)
-				continue;
-			const float gossip = m_Def.villages[v].gossip;
-			if (Rand01() > 0.35f + gossip * 0.6f)
+			const Actor& ai = m_Actors[ni.actor];
+			for (size_t bIdx = aIdx + 1; bIdx < list.size(); ++bIdx)
 			{
-				ni.chatCd = nj.chatCd = 2.f;
-				continue;
-			}
-			// a chat: each passes on their hottest story the other has not heard
-			const float len = 3.5f + Rand01() * 2.5f;
-			ni.task = nj.task = NpcTask::Chat;
-			ni.taskT = nj.taskT = len;
-			ni.chatWith = (int)j;
-			nj.chatWith = (int)i;
-			ni.chatCd = (10.f + Rand01() * 14.f) / (0.4f + gossip);
-			nj.chatCd = (10.f + Rand01() * 14.f) / (0.4f + gossip);
-			const int toldJ = m_Rumors.Gossip((int)i, (int)j, m_Time);
-			const int toldI = m_Rumors.Gossip((int)j, (int)i, m_Time);
-			auto say = [&](int teller, Npc& tn, int told, Npc& other) {
-				if (told < 0)
+				const int j = list[bIdx];
+				Npc& nj = m_Npcs[j];
+				if (nj.task != NpcTask::Idle || nj.chatCd > 0.f)
+					continue;
+				const Actor& aj = m_Actors[nj.actor];
+				if (std::fabs(ai.x - aj.x) > CHAT_RANGE || std::fabs(ai.y - aj.y) > CHAT_RANGE ||
+					(ai.x - aj.x) * (ai.x - aj.x) + (ai.y - aj.y) * (ai.y - aj.y) > CHAT_RANGE * CHAT_RANGE)
+					continue;
+				if (Rand01() > 0.35f + gossip * 0.6f)
+				{
+					ni.chatCd = nj.chatCd = 2.f;
+					continue;
+				}
+				// a chat: each passes on their hottest story the other has not heard
+				const float len = 3.5f + Rand01() * 2.5f;
+				ni.task = nj.task = NpcTask::Chat;
+				ni.taskT = nj.taskT = len;
+				ni.chatWith = j;
+				nj.chatWith = i;
+				ni.chatCd = (10.f + Rand01() * 14.f) / (0.4f + gossip);
+				nj.chatCd = (10.f + Rand01() * 14.f) / (0.4f + gossip);
+				const int toldJ = m_Rumors.Gossip(i, j, m_Time);
+				const int toldI = m_Rumors.Gossip(j, i, m_Time);
+				auto say = [&](int teller, Npc& tn, int told, Npc& other) {
+					if (told < 0)
+						return false;
+					const Rumor* r = m_Rumors.Get(told);
+					for (const Belief& b : m_Rumors.Beliefs(teller))
+						if (m_Rumors.Get(b.rumor)->root == r->root)
+						{
+							const bool aboutMe = r->fact.subjectIsPlayer && r->subjectKnown;
+							NpcSay(tn, m_Rumors.Line(teller, b), len, true, aboutMe);
+							NpcSay(other, NODS[(size_t)(Rand01() * 5) % 5], len * 0.6f, false, false);
+							return true;
+						}
 					return false;
-				const Rumor* r = m_Rumors.Get(told);
-				for (const Belief& b : m_Rumors.Beliefs(teller))
-					if (m_Rumors.Get(b.rumor)->root == r->root)
-					{
-						const bool aboutMe = r->fact.subjectIsPlayer && r->subjectKnown;
-						NpcSay(tn, m_Rumors.Line(teller, b), len, true, aboutMe);
-						NpcSay(other, NODS[(size_t)(Rand01() * 5) % 5], len * 0.6f, false, false);
-						return true;
-					}
-				return false;
-			};
-			if (!say((int)i, ni, toldJ, nj) && !say((int)j, nj, toldI, ni))
-			{
-				const std::vector<std::wstring>& chat = m_Ctx.rumorDB.Chatter(m_Rumors.MoodKey(v));
-				if (!chat.empty())
-					NpcSay(ni, chat[(size_t)(Rand01() * chat.size()) % chat.size()], len * 0.8f, false, false);
-				NpcSay(nj, L"…", len * 0.5f, false, false);
+				};
+				if (!say(i, ni, toldJ, nj) && !say(j, nj, toldI, ni))
+				{
+					const std::vector<std::wstring>& chat = m_Ctx.rumorDB.Chatter(m_Rumors.MoodKey(v));
+					if (!chat.empty())
+						NpcSay(ni, chat[(size_t)(Rand01() * chat.size()) % chat.size()], len * 0.8f, false, false);
+					NpcSay(nj, L"…", len * 0.5f, false, false);
+				}
+				// the player catches their own name in passing
+				const bool aboutMe = (ni.bubbleRumor && ni.bubbleAboutPlayer) || (nj.bubbleRumor && nj.bubbleAboutPlayer);
+				if (aboutMe && m_OverheardCd <= 0.f && Len(ai.x - me.x, ai.y - me.y) < OVERHEAR_RANGE)
+				{
+					m_Toasts.Push(L"누군가 당신 이야기를 수군거립니다…", Color::Rgb(206, 180, 255));
+					m_OverheardCd = 20.f;
+				}
+				break;
 			}
-			// the player catches their own name in passing
-			const bool aboutMe = (ni.bubbleRumor && ni.bubbleAboutPlayer) || (nj.bubbleRumor && nj.bubbleAboutPlayer);
-			if (aboutMe && overheardCd <= 0.f && Len(ai.x - me.x, ai.y - me.y) < OVERHEAR_RANGE)
-			{
-				m_Toasts.Push(L"누군가 당신 이야기를 수군거립니다…", Color::Rgb(206, 180, 255));
-				overheardCd = 20.f;
-			}
-			break;
 		}
 	}
 }
@@ -922,24 +1213,34 @@ void WorldScene::UpdateRumors(float dt)
 		c.age += dt;
 		if (c.found || c.age > 150.f)
 			continue;
-		for (size_t i = 0; i < m_Npcs.size(); ++i)
+		const int c0x = std::max(0, (int)std::floor((c.x - 4.f) / World::CHUNK));
+		const int c1x = std::min(m_GridN - 1, (int)std::floor((c.x + 4.f) / World::CHUNK));
+		const int c0y = std::max(0, (int)std::floor((c.y - 4.f) / World::CHUNK));
+		const int c1y = std::min(m_GridN - 1, (int)std::floor((c.y + 4.f) / World::CHUNK));
+		for (int gy = c0y; gy <= c1y && !c.found; ++gy)
 		{
-			Npc& n = m_Npcs[i];
-			const Actor& a = m_Actors[n.actor];
-			if (!Alive(a) || std::fabs(a.x - c.x) > 4.f || std::fabs(a.y - c.y) > 4.f)
-				continue;
-			const int id = m_Rumors.Report(c.fact, { { (int)i, false } }, m_Time);
-			c.found = true;
-			NpcSay(n, L"…! 사람이 쓰러져 있어!", 3.f, false, false);
-			n.fearT = std::max(n.fearT, 4.f);
-			n.fearX = c.x;
-			n.fearY = c.y;
-			JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.born");
-			e.Field("zone", c.fact.village >= 0 ? "village." + m_Def.villages[c.fact.village].id : std::string("world.wilds"))
-				.Field("rumor", id).Field("rumor_type", c.fact.type).Field("subject", std::string("unknown"))
-				.Field("victim", c.fact.victimName).Field("place", c.fact.placeName).Field("witnesses", 1).Field("found_body", true);
-			m_Ctx.monitor.Send(e);
-			break;
+			for (int gx = c0x; gx <= c1x && !c.found; ++gx)
+			{
+				for (int ai : m_ActorGrid[(size_t)gy * m_GridN + gx])
+				{
+					const Actor& a = m_Actors[ai];
+					if (!IsNpc(a) || !Alive(a) || std::fabs(a.x - c.x) > 4.f || std::fabs(a.y - c.y) > 4.f)
+						continue;
+					Npc& n = m_Npcs[a.npc];
+					const int id = m_Rumors.Report(c.fact, { { a.npc, false } }, m_Time);
+					c.found = true;
+					NpcSay(n, L"…! 사람이 쓰러져 있어!", 3.f, false, false);
+					n.fearT = std::max(n.fearT, 4.f);
+					n.fearX = c.x;
+					n.fearY = c.y;
+					JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.born");
+					e.Field("zone", c.fact.village >= 0 ? "village." + m_Def.villages[c.fact.village].id : std::string("world.wilds"))
+						.Field("rumor", id).Field("rumor_type", c.fact.type).Field("subject", std::string("unknown"))
+						.Field("victim", c.fact.victimName).Field("place", c.fact.placeName).Field("witnesses", 1).Field("found_body", true);
+					m_Ctx.monitor.Send(e);
+					break;
+				}
+			}
 		}
 	}
 	m_Corpses.erase(std::remove_if(m_Corpses.begin(), m_Corpses.end(), [](const Corpse& c) { return c.found || c.age > 150.f; }),
@@ -961,20 +1262,39 @@ void WorldScene::UpdateRumors(float dt)
 	const int V = (int)m_Layout.villages.size();
 	if (m_RumorArrived.size() < all.size())
 		m_RumorArrived.resize(all.size(), std::vector<unsigned char>(V, 0));
+	bool anyPending = false;
 	for (const Rumor& r : all)
 	{
 		if (r.root != r.id)
 			continue;
 		for (int v = 0; v < V; ++v)
+			if (!m_RumorArrived[r.id][v])
+			{
+				anyPending = true;
+				break;
+			}
+		if (anyPending)
+			break;
+	}
+	if (anyPending)
+	{
+		RumorVillageStats stats;
+		m_Rumors.ComputeVillageStats(stats);
+		for (const Rumor& r : all)
 		{
-			if (m_RumorArrived[r.id][v] || m_Rumors.Awareness(r.id, v) <= 0.f)
+			if (r.root != r.id)
 				continue;
-			m_RumorArrived[r.id][v] = 1;
-			JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.arrived");
-			e.Field("zone", "village." + m_Def.villages[v].id).Field("rumor", r.id).Field("rumor_type", r.fact.type)
-				.Field("subject", r.fact.subjectName).Field("origin", r.origin >= 0 ? m_Def.villages[r.origin].id : std::string("wilds"))
-				.Field("delay", (double)(m_Time - r.born));
-			m_Ctx.monitor.Send(e);
+			for (int v = 0; v < V; ++v)
+			{
+				if (m_RumorArrived[r.id][v] || stats.Awareness(r.id, v) <= 0.f)
+					continue;
+				m_RumorArrived[r.id][v] = 1;
+				JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.arrived");
+				e.Field("zone", "village." + m_Def.villages[v].id).Field("rumor", r.id).Field("rumor_type", r.fact.type)
+					.Field("subject", r.fact.subjectName).Field("origin", r.origin >= 0 ? m_Def.villages[r.origin].id : std::string("wilds"))
+					.Field("delay", (double)(m_Time - r.born));
+				m_Ctx.monitor.Send(e);
+			}
 		}
 	}
 }
@@ -1152,6 +1472,32 @@ void WorldScene::ReportZones(JsonWriter& w) const
 	const Actor& me = Me();
 	const int V = (int)m_Layout.villages.size();
 	const std::vector<Rumor>& rumors = m_Rumors.All();
+	RumorVillageStats stats;
+	m_Rumors.ComputeVillageStats(stats);
+
+	std::vector<std::vector<int>> byVillage(V);
+	for (size_t i = 0; i < m_Npcs.size(); ++i)
+	{
+		const int v = m_Npcs[i].village;
+		if (v >= 0 && v < V)
+			byVillage[v].push_back((int)i);
+	}
+	struct RootMeta { int nver = 0; bool blamed = false; int maxExag = 0; };
+	std::vector<RootMeta> rootMeta(rumors.size());
+	std::vector<const Rumor*> rootList;
+	rootList.reserve(rumors.size());
+	for (const Rumor& r : rumors)
+	{
+		if (r.root == r.id)
+			rootList.push_back(&r);
+		else if (r.root >= 0 && r.root < (int)rootMeta.size())
+		{
+			RootMeta& rm = rootMeta[r.root];
+			++rm.nver;
+			rm.blamed = rm.blamed || r.misattributed;
+			rm.maxExag = std::max(rm.maxExag, r.exaggeration);
+		}
+	}
 
 	// ---- villages: people, mood, what they believe
 	for (int v = 0; v < V; ++v)
@@ -1160,10 +1506,9 @@ void WorldScene::ReportZones(JsonWriter& w) const
 		const VillageLayout& vl = m_Layout.villages[v];
 		const VillageMood& mood = m_Rumors.Mood(v);
 		int total = 0, alive = 0, specials = 0, chatting = 0, talking = 0, walking = 0, fleeing = 0, away = 0, guards = 0;
-		for (const Npc& n : m_Npcs)
+		for (int ni : byVillage[v])
 		{
-			if (n.village != v)
-				continue;
+			const Npc& n = m_Npcs[ni];
 			const Actor& a = m_Actors[n.actor];
 			++total;
 			if (!Alive(a))
@@ -1178,8 +1523,8 @@ void WorldScene::ReportZones(JsonWriter& w) const
 			guards += n.role == NpcRole::Guard;
 		}
 		int known = 0;
-		for (const Rumor& r : rumors)
-			if (r.root == r.id && m_Rumors.Awareness(r.id, v) > 0.f)
+		for (const Rumor* r : rootList)
+			if (stats.Awareness(r->id, v) > 0.f)
 				++known;
 
 		w.BeginObject();
@@ -1214,10 +1559,9 @@ void WorldScene::ReportZones(JsonWriter& w) const
 		w.Key("player").BeginObject().Field("x", (double)me.x).Field("y", (double)me.y).EndObject();
 
 		w.Key("npcs").BeginArray();
-		for (const Npc& n : m_Npcs)
+		for (int ni : byVillage[v])
 		{
-			if (n.village != v)
-				continue;
+			const Npc& n = m_Npcs[ni];
 			const Actor& a = m_Actors[n.actor];
 			const Belief* hot = Alive(a) ? m_Rumors.Hottest(a.npc) : nullptr;
 			w.BeginObject()
@@ -1244,22 +1588,20 @@ void WorldScene::ReportZones(JsonWriter& w) const
 		w.EndArray();
 
 		w.Key("rumors").BeginArray();
-		for (const Rumor& r : rumors)
+		for (const Rumor* r : rootList)
 		{
-			if (r.root != r.id)
-				continue;
-			const float aw = m_Rumors.Awareness(r.id, v);
+			const float aw = stats.Awareness(r->id, v);
 			if (aw <= 0.f)
 				continue;
 			w.BeginObject()
-				.Field("id", r.id)
-				.Field("type", r.fact.type)
-				.Field("subject", r.fact.subjectName)
-				.Field("about_player", r.fact.subjectIsPlayer)
-				.Field("valence", (double)r.def->valence)
-				.Field("heat", (double)r.heat)
+				.Field("id", r->id)
+				.Field("type", r->fact.type)
+				.Field("subject", r->fact.subjectName)
+				.Field("about_player", r->fact.subjectIsPlayer)
+				.Field("valence", (double)r->def->valence)
+				.Field("heat", (double)r->heat)
 				.Field("awareness", (double)aw)
-				.Field("belief", (double)m_Rumors.AvgBelief(r.id, v))
+				.Field("belief", (double)stats.AvgBelief(r->id, v))
 				.EndObject();
 		}
 		w.EndArray();
@@ -1389,12 +1731,8 @@ void WorldScene::ReportZones(JsonWriter& w) const
 
 	// ---- the rumor mill: every story, how far it got, how it changed
 	{
-		int roots = 0, versions = 0;
-		for (const Rumor& r : rumors)
-		{
-			roots += r.root == r.id;
-			versions += r.root != r.id;
-		}
+		const int roots = (int)rootList.size();
+		const int versions = (int)rumors.size() - roots;
 		w.BeginObject();
 		w.Field("id", "world.rumors").Field("name", L"소문").Field("kind", "rumors").Field("active", true);
 		w.Key("summary").BeginObject()
@@ -1411,25 +1749,13 @@ void WorldScene::ReportZones(JsonWriter& w) const
 			w.Value(m_Def.villages[v].name);
 		w.EndArray();
 		w.Key("rumors").BeginArray();
-		std::vector<const Rumor*> list;
-		for (const Rumor& r : rumors)
-			if (r.root == r.id)
-				list.push_back(&r);
+		std::vector<const Rumor*> list = rootList;
 		std::sort(list.begin(), list.end(), [](const Rumor* a, const Rumor* b) { return a->heat > b->heat; });
 		if (list.size() > 30)
 			list.resize(30);
 		for (const Rumor* r : list)
 		{
-			int nver = 0;
-			bool blamed = false;
-			int maxExag = 0;
-			for (const Rumor& x : rumors)
-				if (x.root == r->id && x.id != r->id)
-				{
-					++nver;
-					blamed = blamed || x.misattributed;
-					maxExag = std::max(maxExag, x.exaggeration);
-				}
+			const RootMeta& rm = rootMeta[r->id];
 			w.BeginObject()
 				.Field("id", r->id)
 				.Field("type", r->fact.type)
@@ -1442,12 +1768,12 @@ void WorldScene::ReportZones(JsonWriter& w) const
 				.Field("heat", (double)r->heat)
 				.Field("count", r->fact.count)
 				.Field("age", (double)(m_Time - r->born))
-				.Field("versions", nver)
-				.Field("misattributed", blamed)
-				.Field("max_exaggeration", maxExag);
+				.Field("versions", rm.nver)
+				.Field("misattributed", rm.blamed)
+				.Field("max_exaggeration", rm.maxExag);
 			w.Key("awareness").BeginArray();
 			for (int v = 0; v < V; ++v)
-				w.Value((double)m_Rumors.Awareness(r->id, v));
+				w.Value((double)stats.Awareness(r->id, v));
 			w.EndArray();
 			w.EndObject();
 		}

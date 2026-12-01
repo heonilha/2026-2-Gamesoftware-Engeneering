@@ -1164,6 +1164,7 @@ void World::BuildOverworld(Renderer* renderer, const Atlas& atlas, const WorldDe
 	renderer->DeleteTexture(m_MiniTex);
 	m_MiniTex = renderer->CreateTexture(S, S, mp.data(), false, true);
 	BuildChunks();
+	BuildNavGrid();
 
 	int openTiles = 0, waterTiles = 0, reachable = 0, houses = 0;
 	for (int t = 0; t < S * S; ++t)

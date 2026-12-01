@@ -302,8 +302,9 @@ void WorldScene::DrawWorldUi()
 		if (sx < -100.f || sy < -100.f || sx > m_R->Width() + 100.f || sy > m_R->Height() + 200.f)
 			continue;
 		const float top = sy - def.hpBarHeight * def.scale - m.z;
-		const float nearPlayer = std::hypot(m.x - Me().x, m.y - Me().y);
-		const bool show = m.hpShow > 0.f || m.hp < def.hp || (def.elite && nearPlayer < 12.f);
+		const float dx = m.x - Me().x, dy = m.y - Me().y;
+		const bool nearElite = def.elite && std::fabs(dx) < 12.f && std::fabs(dy) < 12.f && (dx * dx + dy * dy < 144.f);
+		const bool show = m.hpShow > 0.f || m.hp < def.hp || nearElite;
 		if (show && m.spawnFx <= 0.f)
 		{
 			const float a = def.elite ? 1.f : Clamp01(m.hpShow / 0.5f + (m.hp < def.hp ? 0.6f : 0.f));
@@ -620,8 +621,12 @@ void WorldScene::DrawMinimap()
 			continue;
 		if (m.def->elite)
 			dot(m.x, m.y, 4.f + std::sin(m_Ctx.time * 4.f), Color::Rgb(240, 110, 220));
-		else if (std::hypot(m.x - Me().x, m.y - Me().y) < 20.f)
-			dot(m.x, m.y, 1.8f, Color::Rgb(240, 90, 80));
+		else
+		{
+			const float dx = m.x - Me().x, dy = m.y - Me().y;
+			if (std::fabs(dx) < 20.f && std::fabs(dy) < 20.f && (dx * dx + dy * dy < 400.f))
+				dot(m.x, m.y, 1.8f, Color::Rgb(240, 90, 80));
+		}
 	}
 	for (const Actor& a : m_Actors)
 		if (a.kind == ActorKind::Bot && Alive(a))
