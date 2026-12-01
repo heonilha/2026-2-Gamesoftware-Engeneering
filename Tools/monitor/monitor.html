@@ -132,6 +132,12 @@ aside select { margin-left: auto; font: inherit; font-size: 12px; background: va
 .seg button { border: none; background: var(--panel-2); color: var(--ink-2); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; }
 .seg button.on { background: var(--info-soft); color: var(--info); font-weight: 700; }
 .chart { width: 100%; height: auto; display: block; }
+.spread { margin: 4px 0 14px; }
+.spread-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.spread-head small { margin-left: auto; color: var(--ink-3); }
+tr.pick { cursor: pointer; }
+tr.pick:hover td { background: var(--line); }
+tr.picked td { box-shadow: inset 0 -2px 0 var(--pink); }
 .heat { display: inline-block; min-width: 46px; text-align: center; border-radius: 4px; padding: 1px 4px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 td.talk { white-space: normal; color: var(--ink-2); max-width: 280px; font-size: 12px; }
 </style>
@@ -375,6 +381,71 @@ function moodSection(w, now) {
   </article>`;
 }
 
+// ---- rumor spread curves: awareness per village against the rumor's age (1 sample/s, kept in the page)
+const rumorHistory = new Map();   // "<world>/<rumor id>" -> { pts: [{ age, aw: [..] }], seen }
+const spreadPick = new Map();     // world id -> rumor id shown in the chart
+function recordRumors(data) {
+  for (const w of data.worlds || []) for (const z of w.zones || []) {
+    if (z.kind !== "rumors") continue;
+    for (const r of z.rumors || []) {
+      const k = `${w.id}/${r.id}`;
+      const h = rumorHistory.get(k) || { pts: [] };
+      const last = h.pts[h.pts.length - 1];
+      if (!last || r.age - last.age >= 0.9) h.pts.push({ age: r.age, aw: (r.awareness || []).slice() });
+      else if (r.age < last.age) h.pts = [{ age: r.age, aw: (r.awareness || []).slice() }];   // the world restarted
+      if (h.pts.length > 1200) h.pts.splice(0, h.pts.length - 1200);
+      h.seen = data.server_time;
+      rumorHistory.set(k, h);
+    }
+  }
+  if (rumorHistory.size > 80) {   // forget the stories nobody has reported for the longest
+    const old = [...rumorHistory.entries()].sort((a, b) => a[1].seen - b[1].seen).slice(0, rumorHistory.size - 80);
+    for (const [k] of old) rumorHistory.delete(k);
+  }
+}
+// first age at which a curve reached the level (linear between samples), null if it never did
+function reachAge(pts, i, level) {
+  for (let n = 0; n < pts.length; ++n) {
+    const a = pts[n].aw[i] || 0;
+    if (a < level) continue;
+    if (!n) return pts[0].age;
+    const p = pts[n - 1], pa = p.aw[i] || 0;
+    return p.age + (pts[n].age - p.age) * ((level - pa) / Math.max(1e-6, a - pa));
+  }
+  return null;
+}
+function spreadChart(world, z) {
+  const list = z.rumors || [];
+  if (!list.length) return "";
+  let rid = spreadPick.get(world.id);
+  if (!list.some((r) => r.id === rid)) rid = list[0].id;
+  const r = list.find((x) => x.id === rid);
+  const pts = (rumorHistory.get(`${world.id}/${rid}`) || { pts: [] }).pts;
+  const names = z.villages || [];
+  const W = 900, H = 190, pad = 30;
+  const a0 = pts.length ? pts[0].age : 0, a1 = Math.max(a0 + 60, pts.length ? pts[pts.length - 1].age : 0);
+  const X = (a) => pad + ((a - a0) / (a1 - a0)) * (W - pad - 8), Y = (v) => H - pad + 6 - v * (H - pad - 8);
+  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="소문 확산 곡선">`;
+  for (const g of [0, 0.25, 0.5, 0.75, 1])
+    svg += `<line x1="${pad}" x2="${W - 8}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--line)" stroke-width="1"${g === 0.5 ? ' stroke-dasharray="4 4"' : ""}/><text x="${pad - 6}" y="${Y(g) + 4}" text-anchor="end" font-size="10" fill="var(--ink-3)">${g * 100}%</text>`;
+  const legend = [];
+  names.forEach((n, i) => {
+    const c = TYPE_COLORS[i % TYPE_COLORS.length];
+    const line = pts.map((p) => `${X(p.age).toFixed(1)},${Y(p.aw[i] || 0).toFixed(1)}`);
+    if (line.length > 1) svg += `<polyline points="${line.join(" ")}" fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round"><title>${esc(n)}</title></polyline>`;
+    const t50 = reachAge(pts, i, 0.5);
+    legend.push(`<span style="--c:var(${c})">${esc(n)} <small>${t50 == null ? (pts.length && (pts[pts.length - 1].aw[i] || 0) > 0 ? "퍼지는 중" : "아직 모름") : `절반까지 ${Math.round(t50)}초`}</small></span>`);
+  });
+  const mean = pts.map((p) => `${X(p.age).toFixed(1)},${Y(p.aw.reduce((s, v) => s + v, 0) / Math.max(1, p.aw.length)).toFixed(1)}`);
+  if (mean.length > 1) svg += `<polyline points="${mean.join(" ")}" fill="none" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray="5 4"><title>다섯 마을 평균</title></polyline>`;
+  svg += `<text x="${W - 8}" y="${H - 4}" text-anchor="end" font-size="10" fill="var(--ink-3)">소문이 생긴 뒤 ${Math.round(a0)}–${Math.round(a1)}초${pts.length && a0 > 1.5 ? " (대시보드가 본 시점부터)" : ""}</text></svg>`;
+  return `<div class="spread">
+      <div class="spread-head"><b>확산 곡선</b> ${chip(RUMOR_TYPE[r.type] || r.type, r.valence < 0 ? "--bad" : "--ok", r.valence < 0 ? "--bad-soft" : "--ok-soft")} <span>${esc(r.subject || "누군가")} · ${esc(r.origin)}에서 시작</span><small>표의 줄을 누르면 다른 소문을 봅니다</small></div>
+      ${svg}
+      <div class="legend">${legend.join("")}<span style="--c:var(--ink-3)">평균 <small>점선</small></span></div>
+    </div>`;
+}
+
 // ---- the rumor mill: each story, how far it has spread through each village
 function rumorCard(z, world, now) {
   const s = z.summary || {};
@@ -386,7 +457,8 @@ function rumorCard(z, world, now) {
       return `<td class="num"><span class="heat" style="background:rgba(${c},${(0.08 + a * 0.6).toFixed(2)});color:${a > 0.55 ? "#fff" : "var(--ink)"}">${pct ? pct + "%" : "–"}</span></td>`;
     }).join("");
     const twist = [r.max_exaggeration ? chip(`부풀림 ×${r.max_exaggeration}`, "--warn", "--warn-soft") : "", r.misattributed ? chip("엉뚱한 사람 지목", "--pink", "--pink-soft") : ""].join(" ");
-    return `<tr>
+    const picked = (spreadPick.has(world.id) && (z.rumors || []).some((x) => x.id === spreadPick.get(world.id)) ? spreadPick.get(world.id) : (z.rumors[0] || {}).id) === r.id;
+    return `<tr class="pick${picked ? " picked" : ""}" data-world="${esc(world.id)}" data-rumor="${r.id}">
       <td>${chip(RUMOR_TYPE[r.type] || r.type, r.valence < 0 ? "--bad" : "--ok", r.valence < 0 ? "--bad-soft" : "--ok-soft")}</td>
       <td><b>${esc(r.subject || "–")}</b>${r.about_player ? " <small>(플레이어)</small>" : ""}${r.victim ? `<br><small style="color:var(--ink-3)">${esc(r.victim)}</small>` : ""}</td>
       <td>${esc(r.origin)}<br><small style="color:var(--ink-3)">${esc(r.place)}</small></td>
@@ -405,6 +477,7 @@ function rumorCard(z, world, now) {
         ${stat("왜곡", fmt(s.distortions), "부풀림 + 엉뚱한 지목")}
         ${stat("발견 안 된 시신", fmt(s.unfound_bodies))}
       </div>
+      ${spreadChart(world, z)}
       <div class="table-wrap"><table>
         <thead><tr><th>종류</th><th>주인공</th><th>시작</th><th>열기</th><th class="num">생긴 지</th>${names.map((n) => `<th class="num">${esc(n)}</th>`).join("")}<th>변형</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="${6 + names.length}" style="color:var(--ink-3)">아직 소문이 없습니다. 목격자가 있는 사건이 일어나면 생깁니다.</td></tr>`}</tbody>
@@ -553,6 +626,11 @@ function render() {
        월드는 <code>tcp://127.0.0.1:7770</code>으로 줄 단위 JSON을 보냅니다.</div>`;
   for (const d of document.querySelectorAll("details[data-key]"))
     d.addEventListener("toggle", () => (d.open ? openDetails.add(d.dataset.key) : openDetails.delete(d.dataset.key)));
+  for (const tr of document.querySelectorAll("tr.pick"))
+    tr.addEventListener("click", () => {
+      spreadPick.set(tr.dataset.world, Number(tr.dataset.rumor));
+      render();
+    });
   for (const b of document.querySelectorAll("#moodSeg button"))
     b.addEventListener("click", () => {
       moodMetric = b.dataset.metric;
@@ -573,6 +651,7 @@ $("logFilter").addEventListener("change", renderLog);
 
 function receive(data) {
   recordMood(data);
+  recordRumors(data);
   state = data;
   lastReceive = Date.now() / 1000;
   render();
