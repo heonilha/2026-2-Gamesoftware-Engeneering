@@ -171,6 +171,7 @@
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="Rpg.h" />
     <ClInclude Include="Rumor.h" />
+    <ClInclude Include="Replay.h" />
     <ClInclude Include="SaveData.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="stdafx.h" />
@@ -196,6 +197,7 @@
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="Rpg.cpp" />
     <ClCompile Include="Rumor.cpp" />
+    <ClCompile Include="Replay.cpp" />
     <ClCompile Include="SaveData.cpp" />
     <ClCompile Include="TextUtil.cpp" />
     <ClCompile Include="TitleScene.cpp" />

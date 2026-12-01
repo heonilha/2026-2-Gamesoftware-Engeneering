@@ -72,6 +72,9 @@
     <ClInclude Include="Rumor.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="Replay.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="SaveData.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -135,6 +138,9 @@
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="Rumor.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="Replay.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="SaveData.cpp">

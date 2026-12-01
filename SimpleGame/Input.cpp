@@ -19,11 +19,35 @@ void Input::SetWindow(void* hwnd)
 	s_Window = static_cast<HWND>(hwnd);
 }
 
-void Input::Poll()
+Input::Frame Input::Capture() const
+{
+	Frame f;
+	for (int i = 0; i < Count; ++i)
+		if (m_Now[i])
+			f.keys |= 1u << i;
+	f.mx = (int)m_MouseX;
+	f.my = (int)m_MouseY;
+	f.inside = m_MouseInside;
+	return f;
+}
+
+void Input::Poll(const Frame* replay)
 {
 	for (int i = 0; i < Count; ++i)
 		m_Prev[i] = m_Now[i];
 	m_MouseMoved = false;
+
+	if (replay)
+	{
+		for (int i = 0; i < Count; ++i)
+			m_Now[i] = (replay->keys >> i & 1u) != 0;
+		const float x = (float)replay->mx, y = (float)replay->my;
+		m_MouseMoved = x != m_MouseX || y != m_MouseY;
+		m_MouseX = x;
+		m_MouseY = y;
+		m_MouseInside = replay->inside;
+		return;
+	}
 
 	const bool focused = m_Enabled && s_Window && GetForegroundWindow() == s_Window;
 	if (!focused)

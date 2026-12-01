@@ -33,6 +33,7 @@ public:
 	void SetupDebug(int scene) override;
 	const char* MonitorName() const override { return "world"; }
 	void ReportZones(JsonWriter& w) const override;
+	uint64_t StateHash(std::vector<std::pair<std::string, uint64_t>>* parts) const override;   // WorldSave.cpp
 
 	// World state that outlives a session (save/world.txt, beside the player's save/save.txt):
 	// villagers (who they are, alive or not, what they remember), rumors and beliefs, visited

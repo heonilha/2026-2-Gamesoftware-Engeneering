@@ -6,6 +6,7 @@
 
 #include "AssetCache.h"
 #include "Context.h"
+#include "Replay.h"
 #include "Scene.h"
 
 // Owns the shared context and the active scene. On startup it makes sure generated assets
@@ -29,6 +30,12 @@ public:
 	void RequestScreenshot(const std::string& path) { m_ScreenshotPath = path; }
 	// Live state feed to the monitoring server (Tools/monitor). Off unless configured.
 	void ConfigureMonitor(const std::string& host, int port, const std::string& worldId);
+	// Deterministic input record/replay (Replay.h). Both start a new game directly in the world
+	// (scene 0, or a debug scene) with saving off so the run is reproducible.
+	void ConfigureRecord(const std::string& path, int scene);
+	bool ConfigureReplay(const std::string& path);
+	bool Replaying() const { return m_Tape.GetMode() == InputTape::Mode::Replay; }
+	int ExitCode() const { return m_ExitCode; }
 
 private:
 	void OnAssetsReady();
@@ -39,6 +46,8 @@ private:
 	bool InPlay() const;    // a scene whose player state is worth saving
 	void SaveProgress();
 	uint32_t NextSeed();
+	InputTape::Checkpoint MakeCheckpoint() const;
+	void FinishTape();
 
 	GameContext m_Ctx;
 	AssetCache m_Cache;
@@ -55,6 +64,11 @@ private:
 	int m_DebugScene = -1;
 	uint32_t m_Seed = 0;
 	bool m_HasSeed = false;
+
+	InputTape m_Tape;
+	std::string m_RecordPath;
+	int m_Tick = 0;           // fixed updates since the first scene started (record/replay clock)
+	int m_ExitCode = 0;
 
 	std::string m_ScreenshotPath;
 	int m_ShotIndex = 0;

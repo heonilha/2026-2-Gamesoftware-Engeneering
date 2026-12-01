@@ -1,5 +1,10 @@
 #pragma once
 
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "Context.h"
 
 // NewGame starts fresh in the open world; Continue loads the save into it. Village and Field are
@@ -21,6 +26,9 @@ public:
 	// each written as one JSON object into an already open array.
 	virtual const char* MonitorName() const = 0;
 	virtual void ReportZones(JsonWriter& w) const { (void)w; }
+	// Determinism check (Replay.h): a hash of the simulated state, optionally split into named
+	// parts so a mismatch can say what drifted. Must not depend on rendering or wall-clock time.
+	virtual uint64_t StateHash(std::vector<std::pair<std::string, uint64_t>>* parts) const { (void)parts; return 0; }
 
 	SceneId TakeRequest()
 	{

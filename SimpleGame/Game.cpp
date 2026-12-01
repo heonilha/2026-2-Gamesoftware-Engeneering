@@ -31,6 +31,40 @@ Game::~Game()
 void Game::OnWindowClose()
 {
 	SaveProgress();
+	FinishTape();
+}
+
+void Game::ConfigureRecord(const std::string& path, int scene)
+{
+	m_RecordPath = path;
+	SetDebugScene(scene == 10 ? 0 : std::max(0, scene), 0, false);   // straight into a new game, no saves
+}
+
+bool Game::ConfigureReplay(const std::string& path)
+{
+	if (!m_Tape.LoadReplay(path))
+		return false;
+	SetDebugScene(m_Tape.StartScene(), 0, false);
+	return true;
+}
+
+InputTape::Checkpoint Game::MakeCheckpoint() const
+{
+	InputTape::Checkpoint cp;
+	cp.tick = m_Tick;
+	cp.total = m_Scene ? m_Scene->StateHash(&cp.parts) : 0;
+	return cp;
+}
+
+void Game::FinishTape()
+{
+	if (!m_Tape.Active() || m_Tape.Finished())
+		return;
+	if (m_Tick % InputTape::CHECK_EVERY != 0)
+		m_Tape.Check(MakeCheckpoint());   // the last partial stretch is checked too
+	m_Tape.Finish(m_Tick);
+	if (m_Tape.GetMode() == InputTape::Mode::Replay)
+		m_ExitCode = m_Tape.Passed() ? 0 : 2;
 }
 
 bool Game::InPlay() const
@@ -118,6 +152,10 @@ void Game::StartFirstScene()
 	if (m_DebugScene >= 0 && m_DebugScene != 10)
 		first = SceneId::NewGame;
 	m_Scene = CreateScene(first);
+	if (!m_RecordPath.empty())
+		m_Tape.StartRecord(m_RecordPath, m_Ctx.layout.seed, m_DebugScene);
+	else if (Replaying() && m_Tape.Seed() != m_Ctx.layout.seed)
+		std::cout << "replay: WARNING - recorded in world seed " << m_Tape.Seed() << ", this world is " << m_Ctx.layout.seed << "\n";
 	JsonWriter e = m_Ctx.monitor.BeginEvent("scene.enter");
 	e.Field("scene", m_Scene->MonitorName());
 	m_Ctx.monitor.Send(e);
@@ -150,7 +188,18 @@ std::unique_ptr<Scene> Game::CreateScene(SceneId id)
 
 void Game::Update(float dt)
 {
-	m_Ctx.input.Poll();
+	// Ticks are counted from the first update a scene runs: asset loading takes a different
+	// number of frames every run, the simulation after it must not.
+	const bool ticking = m_Ready && m_Scene;
+	if (ticking && Replaying())
+	{
+		const Input::Frame f = m_Tape.FrameAt(m_Tick);
+		m_Ctx.input.Poll(&f);
+	}
+	else
+		m_Ctx.input.Poll();
+	if (ticking && m_Tape.GetMode() == InputTape::Mode::Record)
+		m_Tape.Record(m_Tick, m_Ctx.input.Capture());
 	m_Ctx.time += dt;
 	m_Ctx.r->SetTime(m_Ctx.time);
 
@@ -171,7 +220,10 @@ void Game::Update(float dt)
 	}
 
 	if (!m_Scene)
+	{
 		StartFirstScene();   // deferred so a debug scene set after construction is honoured
+		return;              // the first simulated tick is the next one
+	}
 
 	if (m_Pending == SceneId::None)
 	{
@@ -209,6 +261,18 @@ void Game::Update(float dt)
 
 	if (InPlay() && (m_AutoSaveT += dt) >= 30.f)
 		SaveProgress();
+
+	if (m_Tape.Active() && !m_Tape.Finished())
+	{
+		++m_Tick;
+		if (m_Tick % InputTape::CHECK_EVERY == 0)
+			m_Tape.Check(MakeCheckpoint());
+		if (Replaying() && m_Tick >= m_Tape.EndTick())
+		{
+			FinishTape();
+			m_Quit = true;
+		}
+	}
 
 	m_Ctx.monitor.Update(dt);
 	if (m_Ctx.monitor.SnapshotDue())

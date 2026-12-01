@@ -245,3 +245,113 @@ bool WorldScene::LoadWorld()
 	m_CurrentVillage = -1;   // the arrival banner shows where the player wakes up
 	return true;
 }
+
+// ---------------------------------------------------------------------------
+// determinism check (Replay.h): FNV-1a over the simulated state, split by subsystem
+// ---------------------------------------------------------------------------
+namespace
+{
+	struct StateHasher
+	{
+		uint64_t h = 1469598103934665603ull;
+		void Bytes(const void* p, size_t n)
+		{
+			const unsigned char* b = static_cast<const unsigned char*>(p);
+			for (size_t i = 0; i < n; ++i)
+			{
+				h ^= b[i];
+				h *= 1099511628211ull;
+			}
+		}
+		void F(float v) { Bytes(&v, sizeof v); }      // bit-exact: any drift at all shows up
+		void D(double v) { Bytes(&v, sizeof v); }
+		void I(long long v) { Bytes(&v, sizeof v); }
+		void S(const std::string& s) { I((long long)s.size()); Bytes(s.data(), s.size()); }
+	};
+}
+
+uint64_t WorldScene::StateHash(std::vector<std::pair<std::string, uint64_t>>* parts) const
+{
+	StateHasher actors, npcs, monsters, rumors, progress;
+
+	for (const Actor& a : m_Actors)
+	{
+		actors.F(a.x);
+		actors.F(a.y);
+		actors.F(a.prog.hp);
+		actors.I((int)a.facing);
+		actors.F(a.attackT);
+		actors.I(a.foe);
+		actors.I(a.pkMode);
+		actors.I((int)a.mind);
+		actors.I(a.monTarget);
+		actors.I(a.prog.gold);
+		actors.I(a.prog.karma);
+	}
+	for (const Npc& n : m_Npcs)
+	{
+		npcs.I((int)n.task);
+		npcs.I(n.indoors);
+		npcs.I(n.chatWith);
+		npcs.F(n.goal.x);
+		npcs.F(n.goal.y);
+		npcs.I(n.pathIdx);
+		npcs.I(n.away);
+		npcs.I(n.generation);
+		npcs.F(n.respawnT);
+		npcs.I(n.affinity);
+	}
+	for (const Monster& m : m_Monsters)
+	{
+		monsters.F(m.x);
+		monsters.F(m.y);
+		monsters.F(m.hp);
+		monsters.I((int)m.state);
+		monsters.F(m.respawnT);
+	}
+	const std::vector<Rumor>& all = m_Rumors.All();
+	rumors.I((long long)all.size());
+	for (const Rumor& r : all)
+	{
+		rumors.I(r.root);
+		rumors.F(r.heat);
+		rumors.I(r.exaggeration);
+		rumors.I(r.denied);
+	}
+	for (size_t i = 0; i < m_Npcs.size(); ++i)
+		for (const Belief& b : m_Rumors.Beliefs((int)i))
+		{
+			rumors.I(b.rumor);
+			rumors.F(b.belief);
+		}
+	progress.I(m_P.level);
+	progress.I(m_P.exp);
+	progress.I(m_P.gold);
+	progress.F(m_P.hp);
+	progress.I(m_P.karma);
+	for (const InventorySlot& s : m_P.inventory)
+	{
+		progress.S(s.item);
+		progress.I(s.count);
+	}
+	progress.F(m_Time);
+	progress.F(m_Clock);
+	progress.I(m_Day);
+	for (const QuestState& q : m_Quests)
+	{
+		progress.I(q.state);
+		progress.I(q.progress);
+	}
+
+	const std::pair<const char*, uint64_t> list[] = {
+		{ "actors", actors.h }, { "npcs", npcs.h }, { "monsters", monsters.h }, { "rumors", rumors.h }, { "progress", progress.h },
+	};
+	StateHasher total;
+	for (const auto& p : list)
+	{
+		total.I((long long)p.second);
+		if (parts)
+			parts->push_back({ p.first, p.second });
+	}
+	return total.h;
+}

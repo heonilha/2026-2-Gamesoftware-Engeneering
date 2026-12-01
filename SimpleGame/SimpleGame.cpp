@@ -42,6 +42,9 @@ namespace
 	std::string g_ShotPath;
 	int g_ShotFrames = 90;
 	int g_Frame = 0;
+
+	// --record <tape> / --replay <tape> [--fast]: deterministic input tapes (Replay.h)
+	bool g_ReplayFast = false;
 }
 
 void RenderScene()
@@ -65,7 +68,17 @@ void Idle()
 		return;
 	}
 	if (g_Game->WantsQuit())
-		exit(0);
+	{
+		g_Game->OnWindowClose();   // closes a record/replay tape
+		exit(g_Game->ExitCode());
+	}
+	if (g_ReplayFast && g_Game->Replaying())
+	{
+		for (int i = 0; i < 8 && !g_Game->WantsQuit(); ++i)   // as fast as it renders, 8 ticks a frame
+			g_Game->Update(FIXED_DT);
+		glutPostRedisplay();
+		return;
+	}
 	const int nowMs = glutGet(GLUT_ELAPSED_TIME);
 	float frameTime = (nowMs - g_LastTimeMs) / 1000.0f;
 	g_LastTimeMs = nowMs;
@@ -101,6 +114,10 @@ int main(int argc, char** argv)
 	// --monitor host:port | off, --world <id>: where the live state feed goes (Tools/monitor)
 	std::string monitor = "127.0.0.1:7770";
 	std::string worldId = "haetsal";
+	std::string recordPath, replayPath;
+	for (int i = 1; i < argc; ++i)
+		if (strcmp(argv[i], "--fast") == 0)
+			g_ReplayFast = true;
 	for (int i = 1; i + 1 < argc; ++i)
 	{
 		if (strcmp(argv[i], "--shot") == 0)
@@ -120,6 +137,10 @@ int main(int argc, char** argv)
 			monitor = argv[++i];
 		else if (strcmp(argv[i], "--world") == 0)
 			worldId = argv[++i];
+		else if (strcmp(argv[i], "--record") == 0)
+			recordPath = argv[++i];
+		else if (strcmp(argv[i], "--replay") == 0)
+			replayPath = argv[++i];
 	}
 
 	glutInit(&argc, argv);
@@ -185,6 +206,13 @@ int main(int argc, char** argv)
 		g_Game->SetInputEnabled(false);
 		g_Game->SetDebugScene(scene, (uint32_t)seed, hasSeed);
 	}
+	else if (!replayPath.empty())
+	{
+		if (!g_Game->ConfigureReplay(replayPath))
+			return 1;
+	}
+	else if (!recordPath.empty())
+		g_Game->ConfigureRecord(recordPath, scene);
 	else if (hasSeed)
 		g_Game->SetDebugScene(-1, (uint32_t)seed, true);
 	g_LastTimeMs = glutGet(GLUT_ELAPSED_TIME);
