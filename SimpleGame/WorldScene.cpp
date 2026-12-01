@@ -744,13 +744,17 @@ void WorldScene::KillMonster(Monster& m, int killer)
 			{
 				f.type = "elite_slain";
 				f.victimName = def.name;
-				ReportFact(f, m.x, m.y, -1, false, 30.f);
+				const int id = ReportFact(f, m.x, m.y, -1, false, 30.f);
+				if (k.local && id >= 0)
+					RememberPlayerRumor(id);
 			}
 			else if (chased >= 0 && chased != killer && IsNpc(m_Actors[chased]) && Alive(m_Actors[chased]))
 			{
 				f.type = "rescue";
 				f.victimName = m_Actors[chased].name;
-				ReportFact(f, m.x, m.y, chased, false, 9.f);
+				const int id = ReportFact(f, m.x, m.y, chased, false, 9.f);
+				if (k.local && id >= 0)
+					RememberPlayerRumor(id);
 			}
 			else if (nearVillage)
 			{
@@ -758,7 +762,9 @@ void WorldScene::KillMonster(Monster& m, int killer)
 				f.type = "monster_hunt";
 				f.village = v;
 				f.placeName = m_Def.villages[v].name;
-				ReportFact(f, m.x, m.y, -1, false, HUNT_NEAR_VILLAGE + 4.f);
+				const int id = ReportFact(f, m.x, m.y, -1, false, HUNT_NEAR_VILLAGE + 4.f);
+				if (k.local && id >= 0)
+					RememberPlayerRumor(id);
 			}
 		}
 	}

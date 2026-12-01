@@ -6,10 +6,11 @@
 
 struct DialogueChoice
 {
-	std::string tone;       // friendly / polite / cold
+	std::string tone;       // friendly / polite / cold / deny / admit / blame / spread / shop / talk / close
 	int affinity = 0;
 	std::wstring text;
 	std::string next;
+	std::string action;     // optional dynamic handler tag in WorldScene
 };
 
 struct DialogueNode

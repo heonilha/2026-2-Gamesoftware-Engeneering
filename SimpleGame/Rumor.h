@@ -33,6 +33,7 @@ struct RumorDef
 	std::vector<std::wstring> hearsay;   // heard it from someone
 	std::vector<std::wstring> exaggerated;
 	std::vector<std::wstring> unknown;   // nobody knows who did it
+	std::vector<std::wstring> denied;    // rebuttal / misunderstanding version
 };
 
 class RumorDB
@@ -69,6 +70,7 @@ struct Rumor
 	RumorFact fact;                      // subject fields describe who this version blames
 	bool subjectKnown = true;
 	bool misattributed = false;
+	bool denied = false;                 // rebuttal version: player explained it away
 	int exaggeration = 0;
 	int origin = -1;                     // village it started in
 	double born = 0.0;
@@ -148,6 +150,12 @@ public:
 	// The teller passes on their hottest rumor the listener does not know yet. Returns the rumor
 	// version the listener now believes, or -1 when there was nothing worth telling.
 	int Gossip(int teller, int listener, double now);
+	// Player responses when confronted about a rumor, and player spreading rumors between NPCs.
+	int Rebut(int npc, int rumor, double now);
+	void Admit(int npc, int rumor, double now);
+	int BlameOther(int npc, int rumor, const RumorSuspect& suspect, double now);
+	bool PlayerSpread(int npc, int rumor, double now);
+	bool NpcKnowsRoot(int npc, int root) const;
 	void Tick(float dt, double now);
 
 	const VillageMood& Mood(int village) const { return m_Moods[village]; }
@@ -177,8 +185,8 @@ public:
 
 private:
 	int NewRumor(const RumorDef* def, const RumorFact& fact, int origin, double now);
-	int Version(int rumor, int exaggeration, bool known, const RumorSuspect* blame, double now);
-	void Believe(int npc, int rumor, float belief, double now, bool witnessed);
+	int Version(int rumor, int exaggeration, bool known, const RumorSuspect* blame, double now, bool denied = false);
+	void Believe(int npc, int rumor, float belief, double now, bool witnessed, bool forceReplace = false);
 	int KnownVersion(int npc, int root) const;     // index into the npc's beliefs, -1 if unknown
 	void ComputeMoods();
 	float Rand01();

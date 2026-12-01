@@ -76,6 +76,7 @@ bool RumorDB::Load(const std::string& path)
 			else if (key == "hearsay") d.hearsay.push_back(TextUtil::Utf8ToWide(v));
 			else if (key == "exaggerated") d.exaggerated.push_back(TextUtil::Utf8ToWide(v));
 			else if (key == "unknown") d.unknown.push_back(TextUtil::Utf8ToWide(v));
+			else if (key == "denied") d.denied.push_back(TextUtil::Utf8ToWide(v));
 		}
 		else if (type == "chatter" && key == "line")
 			m_Chatter[id].push_back(TextUtil::Utf8ToWide(v));
@@ -102,19 +103,16 @@ void RumorSystem::Save(std::ostream& out) const
 {
 	for (const Rumor& r : m_Rumors)
 	{
-		out << "rumor	" << r.id << '	' << r.root << '	' << r.fact.type << '	' << r.fact.subject << '	'
-			<< r.fact.subjectIsPlayer << '	' << r.subjectKnown << '	' << r.misattributed << '	' << r.exaggeration << '	'
-			<< r.origin << '	' << r.fact.village << '	' << r.fact.count << '	' << r.born << '	' << r.lastReinforced << '	'
-			<< r.heat << '	' << TextUtil::WideToUtf8(r.fact.subjectName) << '	' << TextUtil::WideToUtf8(r.fact.victimName)
-			<< '	' << TextUtil::WideToUtf8(r.fact.placeName) << '
-';
+		out << "rumor\t" << r.id << '\t' << r.root << '\t' << r.fact.type << '\t' << r.fact.subject << '\t'
+			<< r.fact.subjectIsPlayer << '\t' << r.subjectKnown << '\t' << r.misattributed << '\t' << r.exaggeration << '\t'
+			<< r.origin << '\t' << r.fact.village << '\t' << r.fact.count << '\t' << r.born << '\t' << r.lastReinforced << '\t'
+			<< r.heat << '\t' << TextUtil::WideToUtf8(r.fact.subjectName) << '\t' << TextUtil::WideToUtf8(r.fact.victimName)
+			<< '\t' << TextUtil::WideToUtf8(r.fact.placeName) << '\t' << (r.denied ? 1 : 0) << '\n';
 	}
 	for (size_t n = 0; n < m_Beliefs.size(); ++n)
 		for (const Belief& b : m_Beliefs[n])
-			out << "belief	" << n << '	' << b.rumor << '	' << b.belief << '	' << b.heardAt << '	' << b.witnessed << '
-';
-	out << "rumorstats	" << m_Retellings << '	' << m_Distortions << '
-';
+			out << "belief\t" << n << '\t' << b.rumor << '\t' << b.belief << '\t' << b.heardAt << '\t' << b.witnessed << '\n';
+	out << "rumorstats\t" << m_Retellings << '\t' << m_Distortions << '\n';
 }
 
 void RumorSystem::BeginLoad()
@@ -156,6 +154,7 @@ bool RumorSystem::LoadLine(const std::vector<std::string>& f)
 		r.fact.subjectName = W(15);
 		r.fact.victimName = W(16);
 		r.fact.placeName = W(17);
+		r.denied = f.size() > 18 ? (I(18) != 0) : false;
 		m_Rumors.push_back(r);
 		return true;
 	}
@@ -229,13 +228,13 @@ int RumorSystem::NewRumor(const RumorDef* def, const RumorFact& fact, int origin
 }
 
 // The version of `rumor` with the given twist, created on first use. Versions share the root's heat.
-int RumorSystem::Version(int rumor, int exaggeration, bool known, const RumorSuspect* blame, double now)
+int RumorSystem::Version(int rumor, int exaggeration, bool known, const RumorSuspect* blame, double now, bool denied)
 {
 	const Rumor base = m_Rumors[rumor];
 	const int root = base.root;
 	for (const Rumor& r : m_Rumors)
 	{
-		if (r.root != root || r.exaggeration != exaggeration || r.subjectKnown != known)
+		if (r.root != root || r.exaggeration != exaggeration || r.subjectKnown != known || r.denied != denied)
 			continue;
 		if (blame ? (r.misattributed && r.fact.subject == blame->actor) : (r.fact.subject == base.fact.subject && r.misattributed == base.misattributed))
 			return r.id;
@@ -245,6 +244,7 @@ int RumorSystem::Version(int rumor, int exaggeration, bool known, const RumorSus
 	v.root = root;
 	v.exaggeration = exaggeration;
 	v.subjectKnown = known;
+	v.denied = denied;
 	v.born = now;
 	if (blame)
 	{
@@ -267,7 +267,14 @@ int RumorSystem::KnownVersion(int npc, int root) const
 	return -1;
 }
 
-void RumorSystem::Believe(int npc, int rumor, float belief, double now, bool witnessed)
+bool RumorSystem::NpcKnowsRoot(int npc, int root) const
+{
+	if (npc < 0 || npc >= (int)m_Beliefs.size())
+		return false;
+	return KnownVersion(npc, root) >= 0;
+}
+
+void RumorSystem::Believe(int npc, int rumor, float belief, double now, bool witnessed, bool forceReplace)
 {
 	std::vector<Belief>& bs = m_Beliefs[npc];
 	const int k = KnownVersion(npc, m_Rumors[rumor].root);
@@ -276,7 +283,7 @@ void RumorSystem::Believe(int npc, int rumor, float belief, double now, bool wit
 		// a first-hand account always wins; otherwise the more convincing version replaces the old one
 		if (bs[k].witnessed && !witnessed)
 			return;
-		if (!witnessed && belief <= bs[k].belief)
+		if (!witnessed && !forceReplace && belief <= bs[k].belief)
 			return;
 		bs[k] = { rumor, belief, now, witnessed };
 		return;
@@ -342,8 +349,14 @@ int RumorSystem::Gossip(int teller, int listener, double now)
 	{
 		const Rumor& r = m_Rumors[tb[i].rumor];
 		const int lk = KnownVersion(listener, r.root);
-		if (lk >= 0 && m_Beliefs[listener][lk].belief >= tb[i].belief * 0.8f)
-			continue;
+		if (lk >= 0)
+		{
+			const bool canChallenge = r.denied && !m_Rumors[m_Beliefs[listener][lk].rumor].denied && !m_Beliefs[listener][lk].witnessed;
+			if (!canChallenge && m_Beliefs[listener][lk].belief >= tb[i].belief * 0.8f)
+				continue;
+			if (canChallenge && tb[i].belief < m_Beliefs[listener][lk].belief * 0.85f)
+				continue;
+		}
 		const float score = r.heat * tb[i].belief * (tb[i].witnessed ? 1.3f : 1.f);
 		if (score > best)
 		{
@@ -359,9 +372,9 @@ int RumorSystem::Gossip(int teller, int listener, double now)
 	int ver = told.id;
 	const int v = m_NpcVillage[teller];
 	const float distort = v >= 0 ? m_Villages[v].distort : 0.3f;
-	// people who only heard it bend it more than eye witnesses do
+	// people who only heard it bend it more than eye witnesses do (rebuttals are not exaggerated further)
 	const float p = distort * (b.witnessed ? 0.35f : 0.8f);
-	if (Rand01() < p)
+	if (!told.denied && Rand01() < p)
 	{
 		if (!told.subjectKnown && !m_Suspects.empty() && Rand01() < 0.6f)
 		{
@@ -377,11 +390,60 @@ int RumorSystem::Gossip(int teller, int listener, double now)
 		}
 	}
 	const float credulity = v >= 0 ? 0.75f + m_Villages[v].distort * 0.3f : 0.85f;
-	Believe(listener, ver, std::min(1.f, b.belief * credulity), now, false);
+	Believe(listener, ver, std::min(1.f, b.belief * credulity), now, false, told.denied);
 	Rumor& root = m_Rumors[told.root];
 	root.heat = std::min(1.f, root.heat + 0.015f);   // talking about it keeps it warm
 	++m_Retellings;
 	return ver;
+}
+
+int RumorSystem::Rebut(int npc, int rumor, double now)
+{
+	if (npc < 0 || npc >= (int)m_Beliefs.size() || rumor < 0 || rumor >= (int)m_Rumors.size())
+		return -1;
+	const int k = KnownVersion(npc, m_Rumors[rumor].root);
+	if (k >= 0 && m_Beliefs[npc][k].witnessed)
+		return -1;   // eyewitnesses cannot be talked out of what they saw
+	const int ver = Version(rumor, 0, true, nullptr, now, true);
+	Believe(npc, ver, 0.92f, now, false, true);
+	m_Rumors[m_Rumors[ver].root].heat = std::min(1.f, m_Rumors[m_Rumors[ver].root].heat + 0.05f);
+	return ver;
+}
+
+void RumorSystem::Admit(int npc, int rumor, double now)
+{
+	if (npc < 0 || npc >= (int)m_Beliefs.size() || rumor < 0 || rumor >= (int)m_Rumors.size())
+		return;
+	const int root = m_Rumors[rumor].root;
+	Believe(npc, root, 1.f, now, false, true);
+	m_Rumors[root].heat *= 0.85f;
+}
+
+int RumorSystem::BlameOther(int npc, int rumor, const RumorSuspect& suspect, double now)
+{
+	if (npc < 0 || npc >= (int)m_Beliefs.size() || rumor < 0 || rumor >= (int)m_Rumors.size())
+		return -1;
+	const int k = KnownVersion(npc, m_Rumors[rumor].root);
+	if (k >= 0 && m_Beliefs[npc][k].witnessed)
+		return -1;
+	const int ver = Version(rumor, 0, true, &suspect, now, false);
+	Believe(npc, ver, 0.85f, now, false, true);
+	++m_Distortions;
+	return ver;
+}
+
+bool RumorSystem::PlayerSpread(int npc, int rumor, double now)
+{
+	if (npc < 0 || npc >= (int)m_Beliefs.size() || rumor < 0 || rumor >= (int)m_Rumors.size())
+		return false;
+	const Rumor& r = m_Rumors[rumor];
+	const int k = KnownVersion(npc, r.root);
+	if (k >= 0 && (m_Beliefs[npc][k].witnessed || m_Beliefs[npc][k].belief >= 0.78f))
+		return false;
+	Believe(npc, rumor, 0.82f, now, false, r.denied);
+	m_Rumors[r.root].heat = std::min(1.f, m_Rumors[r.root].heat + 0.04f);
+	++m_Retellings;
+	return true;
 }
 
 void RumorSystem::Tick(float dt, double now)
@@ -518,10 +580,12 @@ void RumorSystem::ComputeMoods()
 				const float avg = kv.second.second / kv.second.first;
 				const float size = 1.f + 0.25f * std::min(4, r.fact.count - 1 + r.exaggeration);
 				const float w = share * avg * (0.35f + 0.65f * r.heat) * size;
-				m.safety += r.def->safety * w;
-				m.cheer += r.def->cheer * w;
+				const float moodScale = r.denied ? 0.45f : 1.f;
+				const float trustScale = r.denied ? 0.2f : 1.f;
+				m.safety += r.def->safety * w * moodScale;
+				m.cheer += r.def->cheer * w * moodScale;
 				if (r.fact.subjectIsPlayer && r.subjectKnown)
-					m.trust += r.def->trust * w;
+					m.trust += r.def->trust * w * trustScale;
 				m.buzz += r.heat * share * 100.f;
 			}
 		}
@@ -595,15 +659,26 @@ std::wstring RumorSystem::Line(int npc, const Belief& b) const
 	const Rumor& r = m_Rumors[b.rumor];
 	const RumorDef& d = *r.def;
 	const std::vector<std::wstring>* set = &d.hearsay;
-	if (!r.subjectKnown && !d.unknown.empty())
+	std::wstring s;
+	if (r.denied)
+	{
+		if (!d.denied.empty())
+			set = &d.denied;
+		else
+			s = L"{subject}이(가) {place} 일은 오해라며 해명했대요.";
+	}
+	else if (!r.subjectKnown && !d.unknown.empty())
 		set = &d.unknown;
 	else if (b.witnessed && !d.witness.empty())
 		set = &d.witness;
 	else if (r.exaggeration > 0 && !d.exaggerated.empty())
 		set = &d.exaggerated;
-	if (set->empty())
-		return L"";
-	std::wstring s = (*set)[(size_t)(npc * 7 + r.id * 3) % set->size()];
+	if (s.empty())
+	{
+		if (set->empty())
+			return L"";
+		s = (*set)[(size_t)(npc * 7 + r.id * 3) % set->size()];
+	}
 	const int shown = r.fact.count + r.exaggeration * std::max(1, r.fact.count / 2 + 1);
 	ReplaceAll(s, L"{subject}", r.fact.subjectName.empty() ? std::wstring(L"웬 외지인") : r.fact.subjectName);
 	ReplaceAll(s, L"{victim}", r.fact.victimName.empty() ? std::wstring(L"누군가") : r.fact.victimName);

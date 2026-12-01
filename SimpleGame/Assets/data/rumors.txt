@@ -26,6 +26,8 @@ exaggerated: {place}에서 {subject}이(가) 사람을 {count} 명이나 죽였�
 exaggerated: {subject} 말이야, 벌써 {count} 사람째라던데… 문 꼭 잠그고 다녀.
 unknown: {place}에서 누가 {victim}을(를) 죽였대. 칼 찬 외지인이라던데…
 unknown: {victim}이(가) 쓰러져 있었대요. 범인은 아무도 못 봤고요.
+denied: {subject}이(가) {victim} 일은 오해라며 해명하고 다닌다더라. 글쎄, 정말일까?
+denied: 들었어요? {place} 일은 {subject}이(가) 한 게 아니라던데요.
 
 [rumor assault]
 valence: -0.6
@@ -38,6 +40,7 @@ witness: {subject}이(가) 다짜고짜 {victim}을(를) 때리더라고요. 무
 hearsay: {subject}이(가) {place}에서 사람을 때리고 다닌대.
 exaggerated: {subject}이(가) 마주치는 사람마다 칼을 들이댄다더라.
 unknown: {place}에서 웬 칼잡이가 사람을 공격했대요.
+denied: {subject}이(가) {victim} 일은 사정이 있었다며 해명하더라고요.
 
 [rumor pk]
 valence: -0.8
@@ -50,6 +53,7 @@ witness: 모험가끼리 싸우는 걸 봤어요. {subject}이(가) {victim}을(
 hearsay: {place} 쪽에서 {subject}이(가) 같은 모험가를 죽였대. 무서운 세상이야.
 exaggerated: {subject}이(가) 모험가 사냥을 한대. 벌써 {count} 명이 당했다나.
 unknown: 길에서 모험가가 칼 맞고 쓰러졌대요. 누가 그랬는지는 몰라요.
+denied: {place} 싸움은 {subject} 쪽에서 오해가 풀렸다고 하던데, 누가 먼저 시비를 걸었을까요.
 
 [rumor slain_by_monster]
 valence: -0.7

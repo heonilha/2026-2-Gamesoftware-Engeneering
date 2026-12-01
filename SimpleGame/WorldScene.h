@@ -332,8 +332,11 @@ private:
 	void NpcRespawn(Actor& a, Npc& n);
 	void OnNpcHurt(Actor& victim, int attacker);
 	void AlertGuards(int village, int attacker, float x, float y);
-	void ReportFact(RumorFact fact, float x, float y, int victimActor, bool corpse, float range);
+	int ReportFact(RumorFact fact, float x, float y, int victimActor, bool corpse, float range);
 	void UpdateRumors(float dt);
+	void RememberPlayerRumor(int rumorId);
+	std::wstring RumorSummary(int rumorId) const;
+	std::vector<int> SpreadableRumorsFor(int npc) const;
 	int VillageAt(float x, float y) const;     // -1 out in the wilds
 	int NearestVillage(float x, float y) const;
 	std::wstring PlaceName(float x, float y) const;
@@ -416,6 +419,9 @@ private:
 	std::vector<std::vector<unsigned char>> m_RumorArrived;   // [rumor root][village]: monitor "arrived" events
 	DialogueView m_Dialogue;
 	int m_TalkNpc = -1;
+	int m_AskRumorId = -1;
+	std::string m_AskFollowNode;
+	std::vector<int> m_PlayerRumors;
 	float m_SocialT = 0.f;
 	float m_SuspectT = 0.f;
 	float m_OverheardCd = 0.f;

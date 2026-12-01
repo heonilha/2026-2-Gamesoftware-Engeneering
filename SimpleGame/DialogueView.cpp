@@ -27,6 +27,13 @@ namespace
 	{
 		if (tone == "friendly") return L"다정하게";
 		if (tone == "polite") return L"예의 바르게";
+		if (tone == "deny") return L"해명";
+		if (tone == "admit") return L"인정";
+		if (tone == "blame") return L"전가";
+		if (tone == "spread") return L"소문 전하기";
+		if (tone == "shop") return L"상점";
+		if (tone == "talk") return L"대화";
+		if (tone == "close") return L"닫기";
 		return L"무뚝뚝하게";
 	}
 
@@ -34,6 +41,13 @@ namespace
 	{
 		if (tone == "friendly") return Color::Rgb(226, 104, 132);
 		if (tone == "polite") return Color::Rgb(86, 136, 206);
+		if (tone == "deny") return Color::Rgb(82, 148, 212);
+		if (tone == "admit") return Color::Rgb(206, 132, 68);
+		if (tone == "blame") return Color::Rgb(152, 102, 196);
+		if (tone == "spread") return Color::Rgb(176, 114, 208);
+		if (tone == "shop") return Color::Rgb(74, 158, 108);
+		if (tone == "talk") return Color::Rgb(86, 136, 206);
+		if (tone == "close") return Color::Rgb(112, 114, 128);
 		return Color::Rgb(122, 124, 138);
 	}
 }
@@ -62,6 +76,7 @@ void DialogueView::Start(const std::string& nodeId)
 	m_BoxT = Active() ? m_BoxT : 0.f;
 	m_PortraitKey.clear();
 	m_Name.clear();
+	m_Redirected = true;
 	Show(node);
 }
 
@@ -78,6 +93,22 @@ void DialogueView::StartLine(const std::string& speaker, const std::wstring& nam
 	m_PortraitKey.clear();
 	m_Name = name;
 	m_Plate = plate;
+	m_Redirected = true;
+	Show(&m_Line);
+}
+
+void DialogueView::StartNode(const DialogueNode& node, const std::wstring& name, const Color& plate)
+{
+	m_Line = node;
+	if (m_Line.id.empty())
+		m_Line.id = "_node";
+	if (m_Line.face.empty())
+		m_Line.face = "normal";
+	m_BoxT = Active() ? m_BoxT : 0.f;
+	m_PortraitKey.clear();
+	m_Name = name;
+	m_Plate = plate;
+	m_Redirected = true;
 	Show(&m_Line);
 }
 
@@ -86,6 +117,7 @@ void DialogueView::Close()
 	m_Node = nullptr;
 	m_Name.clear();
 	m_PortraitKey.clear();
+	m_Redirected = true;
 }
 
 void DialogueView::Show(const DialogueNode* node)
@@ -160,10 +192,14 @@ void DialogueView::Update(float dt)
 			if (m_ChoiceShowT > 0.25f)
 			{
 				const DialogueChoice c = m_Node->choices[m_Choice];
+				m_Redirected = false;
 				if (onChoose)
 					onChoose(c);
-				m_Name.clear();
-				Show(m_Ctx.dialogues.Find(c.next));
+				if (!m_Redirected)
+				{
+					m_Name.clear();
+					Show(m_Ctx.dialogues.Find(c.next));
+				}
 			}
 		}
 		else if (!m_Node->next.empty())

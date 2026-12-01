@@ -31,6 +31,7 @@ public:
 	// `next` continues into an authored node afterwards.
 	void StartLine(const std::string& speaker, const std::wstring& name, const Color& plate, const std::string& face,
 		const std::wstring& text, const std::string& next = "");
+	void StartNode(const DialogueNode& node, const std::wstring& name = L"", const Color& plate = Color());
 	bool Active() const { return m_Node != nullptr; }
 	void Close();
 	void Update(float dt);
@@ -60,4 +61,5 @@ private:
 	float m_NodeT = 0.f;
 	float m_BoxT = 0.f;
 	float m_Time = 0.f;
+	bool m_Redirected = false;
 };

@@ -1013,16 +1013,26 @@ void WorldScene::NpcSocial(float dt)
 						}
 					return false;
 				};
-				if (!say(i, ni, toldJ, nj) && !say(j, nj, toldI, ni))
+				int overheardRumor = -1;
+				if (say(i, ni, toldJ, nj))
+					overheardRumor = toldJ;
+				else if (say(j, nj, toldI, ni))
+					overheardRumor = toldI;
+				else
 				{
 					const std::vector<std::wstring>& chat = m_Ctx.rumorDB.Chatter(m_Rumors.MoodKey(v));
 					if (!chat.empty())
 						NpcSay(ni, chat[(size_t)(Rand01() * chat.size()) % chat.size()], len * 0.8f, false, false);
 					NpcSay(nj, L"…", len * 0.5f, false, false);
 				}
+				const float meDx = ai.x - me.x, meDy = ai.y - me.y;
+				const bool nearMe = std::fabs(meDx) < OVERHEAR_RANGE && std::fabs(meDy) < OVERHEAR_RANGE &&
+					(meDx * meDx + meDy * meDy < OVERHEAR_RANGE * OVERHEAR_RANGE);
+				if (overheardRumor >= 0 && nearMe)
+					RememberPlayerRumor(overheardRumor);
 				// the player catches their own name in passing
 				const bool aboutMe = (ni.bubbleRumor && ni.bubbleAboutPlayer) || (nj.bubbleRumor && nj.bubbleAboutPlayer);
-				if (aboutMe && m_OverheardCd <= 0.f && Len(ai.x - me.x, ai.y - me.y) < OVERHEAR_RANGE)
+				if (aboutMe && m_OverheardCd <= 0.f && nearMe)
 				{
 					m_Toasts.Push(L"누군가 당신 이야기를 수군거립니다…", Color::Rgb(206, 180, 255));
 					m_OverheardCd = 20.f;
@@ -1147,7 +1157,7 @@ void WorldScene::NpcRespawn(Actor& a, Npc& n)
 // ---------------------------------------------------------------------------
 // rumors: from deeds to stories
 // ---------------------------------------------------------------------------
-void WorldScene::ReportFact(RumorFact fact, float x, float y, int victimActor, bool corpse, float range)
+int WorldScene::ReportFact(RumorFact fact, float x, float y, int victimActor, bool corpse, float range)
 {
 	if (fact.village < 0)
 		fact.village = VillageAt(x, y);
@@ -1182,7 +1192,7 @@ void WorldScene::ReportFact(RumorFact fact, float x, float y, int victimActor, b
 			c.y = y;
 			m_Corpses.push_back(c);
 		}
-		return;
+		return -1;
 	}
 	// those who saw violence are shaken
 	const RumorDef* def = m_Ctx.rumorDB.Find(fact.type);
@@ -1201,6 +1211,7 @@ void WorldScene::ReportFact(RumorFact fact, float x, float y, int victimActor, b
 		.Field("rumor", id).Field("rumor_type", fact.type).Field("subject", fact.subjectName)
 		.Field("victim", fact.victimName).Field("place", fact.placeName).Field("witnesses", (int)witnesses.size());
 	m_Ctx.monitor.Send(e);
+	return id;
 }
 
 void WorldScene::UpdateRumors(float dt)
@@ -1300,8 +1311,88 @@ void WorldScene::UpdateRumors(float dt)
 }
 
 // ---------------------------------------------------------------------------
-// talking
+// talking & player rumor involvement
 // ---------------------------------------------------------------------------
+void WorldScene::RememberPlayerRumor(int rumorId)
+{
+	const Rumor* r = m_Rumors.Get(rumorId);
+	if (!r || r->heat <= 0.05f)
+		return;
+	for (size_t i = 0; i < m_PlayerRumors.size(); ++i)
+	{
+		const Rumor* o = m_Rumors.Get(m_PlayerRumors[i]);
+		if (o && o->root == r->root)
+		{
+			m_PlayerRumors[i] = rumorId;
+			return;
+		}
+	}
+	if (m_PlayerRumors.size() >= 6)
+	{
+		size_t cold = 0;
+		float minHeat = 1e9f;
+		for (size_t i = 0; i < m_PlayerRumors.size(); ++i)
+		{
+			const Rumor* o = m_Rumors.Get(m_PlayerRumors[i]);
+			const float h = o ? o->heat : 0.f;
+			if (h < minHeat)
+			{
+				minHeat = h;
+				cold = i;
+			}
+		}
+		m_PlayerRumors[cold] = rumorId;
+		return;
+	}
+	m_PlayerRumors.push_back(rumorId);
+}
+
+std::wstring WorldScene::RumorSummary(int rumorId) const
+{
+	const Rumor* r = m_Rumors.Get(rumorId);
+	if (!r)
+		return L"소문";
+	const std::wstring origin = (r->origin >= 0 && r->origin < (int)m_Def.villages.size())
+		? (L"[" + m_Def.villages[r->origin].name + L"] ") : std::wstring();
+	const std::wstring subj = r->subjectKnown && !r->fact.subjectName.empty() ? r->fact.subjectName : std::wstring(L"외지인");
+	if (r->denied)
+		return origin + subj + L"의 해명";
+	const std::string& t = r->fact.type;
+	if (t == "murder") return origin + (r->subjectKnown ? subj + L"의 살인 소문" : L"마을 살인 사건");
+	if (t == "assault") return origin + (r->subjectKnown ? subj + L"의 폭행 소문" : L"폭행 사건");
+	if (t == "pk") return origin + L"모험가 결투 소문";
+	if (t == "slain_by_monster") return origin + L"괴물 습격 피해 소식";
+	if (t == "monster_hunt") return origin + subj + L"의 괴물 퇴치";
+	if (t == "elite_slain") return origin + subj + L"의 왕슬라임 처치";
+	if (t == "outlaw_slain") return origin + subj + L"의 현상범 처치";
+	if (t == "rescue") return origin + subj + L"의 주민 구조";
+	if (t == "newcomer") return origin + r->fact.victimName + L" 이사 소식";
+	if (t == "festival") return origin + L"마을 잔치 소식";
+	if (t == "bumper_crop") return origin + L"풍년과 호황 소식";
+	if (t == "poor_harvest") return origin + L"흉년 걱정 소문";
+	if (t == "monster_raid") return origin + L"괴물 무리 습격 소식";
+	return origin + L"마을 소문";
+}
+
+std::vector<int> WorldScene::SpreadableRumorsFor(int npc) const
+{
+	std::vector<int> out;
+	for (size_t i = m_PlayerRumors.size(); i-- > 0;)
+	{
+		const int rid = m_PlayerRumors[i];
+		const Rumor* r = m_Rumors.Get(rid);
+		if (!r || r->heat <= 0.06f)
+			continue;
+		if (!m_Rumors.NpcKnowsRoot(npc, r->root) || r->denied)
+		{
+			out.push_back(rid);
+			if (out.size() >= 3)
+				break;
+		}
+	}
+	return out;
+}
+
 int WorldScene::NearestTalkable() const
 {
 	const Actor& me = Me();
@@ -1344,6 +1435,8 @@ void WorldScene::TalkTo(int actor)
 	n.chatWith = -1;
 	n.bubbleT = -1.f;
 	m_TalkNpc = a.npc;
+	m_AskRumorId = -1;
+	m_AskFollowNode.clear();
 	const int v = n.village;
 	const Belief* aboutMe = m_Rumors.AboutActor(a.npc, 0);
 	std::string node;
@@ -1358,12 +1451,46 @@ void WorldScene::TalkTo(int actor)
 			node = n.id + "_bark" + std::to_string(1 + (n.barkIndex++ % 3));
 		// a neighbour who heard something about you brings it up first
 		const Rumor* r = aboutMe ? m_Rumors.Get(aboutMe->rumor) : nullptr;
-		if (r && n.greeted && r->root != n.askedRumor && r->heat > 0.1f)
+		if (r && n.greeted && r->root != n.askedRumor && r->heat > 0.1f && !r->denied)
 		{
 			n.askedRumor = r->root;
+			RememberPlayerRumor(aboutMe->rumor);
 			const bool bad = r->def->valence < 0.f;
 			const std::wstring line = (bad ? L"저… 이상한 얘기를 들었어요. " : L"얘기 들었어요! ") + m_Rumors.Line(a.npc, *aboutMe);
-			m_Dialogue.StartLine(n.id, L"", Color(), bad ? "worried" : "happy", line, node);
+			if (bad)
+			{
+				DialogueNode dn;
+				dn.speaker = n.id;
+				dn.face = "worried";
+				dn.text = line;
+				dn.choices.push_back({ "deny", 0, L"그건 오해예요. 제가 한 일이 아닙니다.", "", "rumor:deny" });
+				dn.choices.push_back({ "admit", 0, L"사실입니다… 앞으로 조심하겠습니다.", "", "rumor:admit" });
+				dn.choices.push_back({ "blame", 0, L"제가 아니라 다른 모험가 소행이에요!", "", "rumor:blame" });
+				m_AskRumorId = aboutMe->rumor;
+				m_AskFollowNode = node;
+				m_Dialogue.StartNode(dn);
+			}
+			else
+				m_Dialogue.StartLine(n.id, L"", Color(), "happy", line, node);
+		}
+		else if (n.greeted)
+		{
+			const std::vector<int> spread = SpreadableRumorsFor(a.npc);
+			if (!spread.empty())
+			{
+				const DialogueNode* base = m_Ctx.dialogues.Find(node);
+				DialogueNode dn;
+				dn.speaker = n.id;
+				dn.face = base ? base->face : "normal";
+				dn.text = base ? base->text : L"안녕하세요!";
+				dn.choices.push_back({ "talk", 0, L"평소처럼 이야기를 나눈다.", "", "talk:" + node });
+				for (int rid : spread)
+					dn.choices.push_back({ "spread", 0, RumorSummary(rid) + L" 이야기 전하기", "", "spread:" + std::to_string(rid) });
+				dn.choices.push_back({ "close", 0, L"다음에 또 봬요.", "", "close" });
+				m_Dialogue.StartNode(dn);
+			}
+			else
+				m_Dialogue.Start(node);
 		}
 		else
 			m_Dialogue.Start(node);
@@ -1372,19 +1499,35 @@ void WorldScene::TalkTo(int actor)
 	{
 		std::wstring text;
 		const Rumor* r = aboutMe ? m_Rumors.Get(aboutMe->rumor) : nullptr;
-		if (r && r->def->valence < 0.f && (m_Rumors.Mood(v).trust < 35.f || aboutMe->witnessed))
+		const bool coldShoulder = r && r->def->valence < 0.f && !r->denied && (m_Rumors.Mood(v).trust < 35.f || aboutMe->witnessed);
+		if (coldShoulder)
 		{
 			const std::vector<std::wstring>& cold = m_Ctx.rumorDB.Chatter("distrust");
 			text = cold.empty() ? std::wstring(L"…") : cold[(size_t)(Rand01() * cold.size()) % cold.size()];
 		}
 		else if (const Belief* h = m_Rumors.Hottest(a.npc))
+		{
 			text = m_Rumors.Line(a.npc, *h);
+			RememberPlayerRumor(h->rumor);
+		}
 		else
 		{
 			const std::vector<std::wstring>& chat = m_Ctx.rumorDB.Chatter(m_Rumors.MoodKey(v));
 			text = chat.empty() ? std::wstring(L"안녕하세요.") : chat[(size_t)(Rand01() * chat.size()) % chat.size()];
 		}
-		m_Dialogue.StartLine("", a.name, RoleColor(n.role), "normal", text);
+		const std::vector<int> spread = coldShoulder ? std::vector<int>() : SpreadableRumorsFor(a.npc);
+		if (!spread.empty())
+		{
+			DialogueNode dn;
+			dn.face = "normal";
+			dn.text = text;
+			for (int rid : spread)
+				dn.choices.push_back({ "spread", 0, RumorSummary(rid) + L" 이야기 전하기", "", "spread:" + std::to_string(rid) });
+			dn.choices.push_back({ "close", 0, L"그렇군요. 잘 지내세요.", "", "close" });
+			m_Dialogue.StartNode(dn, a.name, RoleColor(n.role));
+		}
+		else
+			m_Dialogue.StartLine("", a.name, RoleColor(n.role), "normal", text);
 		node = "_line";
 	}
 
@@ -1419,11 +1562,112 @@ void WorldScene::OnDialogueChoose(const DialogueChoice& c)
 	if (m_TalkNpc < 0)
 		return;
 	Npc& n = m_Npcs[m_TalkNpc];
+	const Actor& a = m_Actors[n.actor];
+
+	if (!c.action.empty())
+	{
+		if (c.action == "close")
+		{
+			m_Dialogue.Close();
+			return;
+		}
+		if (c.action.rfind("talk:", 0) == 0)
+		{
+			m_Dialogue.Start(c.action.substr(5));
+			return;
+		}
+		if (c.action == "rumor:deny")
+		{
+			const int ver = m_Rumors.Rebut(m_TalkNpc, m_AskRumorId, m_Time);
+			if (ver < 0)
+			{
+				n.affinity -= 5;
+				m_Toasts.Push(a.name + L"은(는) 직접 목격했다며 믿지 않습니다", Color::Rgb(220, 130, 120));
+				m_Dialogue.StartLine(n.id, L"", Color(), "worried", L"…내 두 눈으로 직접 봤는데 그런 말씀 마세요.", m_AskFollowNode);
+			}
+			else
+			{
+				n.affinity += 2;
+				RememberPlayerRumor(ver);
+				m_Toasts.Push(L"오해를 해명했습니다 · 반박 소문이 퍼집니다", Color::Rgb(130, 200, 255));
+				m_Dialogue.StartLine(n.id, L"", Color(), "normal", L"정말인가요? 말씀 들으니 마음이 놓이네요. 다른 분들께도 사실대로 얘기해 둘게요.", m_AskFollowNode);
+				JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.rebut");
+				e.Field("zone", "village." + m_Def.villages[n.village].id).Field("npc", n.id).Field("rumor", m_AskRumorId).Field("mode", "deny");
+				m_Ctx.monitor.Send(e);
+			}
+			return;
+		}
+		if (c.action == "rumor:admit")
+		{
+			m_Rumors.Admit(m_TalkNpc, m_AskRumorId, m_Time);
+			n.affinity += 1;
+			m_Toasts.Push(L"솔직하게 인정했습니다", Color::Rgb(220, 180, 120));
+			m_Dialogue.StartLine(n.id, L"", Color(), "worried", L"솔직히 말씀해 주시니 그나마 다행이네요… 앞으로는 조심해 주세요.", m_AskFollowNode);
+			JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.rebut");
+			e.Field("zone", "village." + m_Def.villages[n.village].id).Field("npc", n.id).Field("rumor", m_AskRumorId).Field("mode", "admit");
+			m_Ctx.monitor.Send(e);
+			return;
+		}
+		if (c.action == "rumor:blame")
+		{
+			int suspectIdx = -1;
+			for (size_t i = 1; i < m_Actors.size(); ++i)
+			{
+				const Actor& ba = m_Actors[i];
+				if (IsNpc(ba) || !Alive(ba))
+					continue;
+				if (suspectIdx < 0 || Flagged(ba))
+					suspectIdx = (int)i;
+			}
+			const RumorSuspect sus = suspectIdx >= 0 ? RumorSuspect{ suspectIdx, m_Actors[suspectIdx].name, false }
+				: RumorSuspect{ 1, L"붉은늑대", false };
+			const int ver = m_Rumors.BlameOther(m_TalkNpc, m_AskRumorId, sus, m_Time);
+			if (ver < 0)
+			{
+				n.affinity -= 10;
+				m_Toasts.Push(a.name + L"에게 거짓말이 통하지 않았습니다", Color::Rgb(230, 100, 100));
+				m_Dialogue.StartLine(n.id, L"", Color(), "worried", L"남 탓하지 마세요. 내가 직접 봤단 말이에요!", m_AskFollowNode);
+			}
+			else
+			{
+				RememberPlayerRumor(ver);
+				m_Toasts.Push(sus.name + L"에게 혐의를 돌렸습니다", Color::Rgb(206, 150, 255));
+				m_Dialogue.StartLine(n.id, L"", Color(), "worried", L"어머, " + sus.name + L" 소행이었단 말이에요? 마을 사람들한테도 조심하라고 해야겠네…", m_AskFollowNode);
+				JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.rebut");
+				e.Field("zone", "village." + m_Def.villages[n.village].id).Field("npc", n.id).Field("rumor", m_AskRumorId)
+					.Field("mode", "blame").Field("blamed", sus.name);
+				m_Ctx.monitor.Send(e);
+			}
+			return;
+		}
+		if (c.action.rfind("spread:", 0) == 0)
+		{
+			const int rid = std::atoi(c.action.substr(7).c_str());
+			const bool ok = m_Rumors.PlayerSpread(m_TalkNpc, rid, m_Time);
+			const Rumor* sr = m_Rumors.Get(rid);
+			const bool good = sr && (sr->denied || sr->def->valence > 0.f);
+			const std::wstring reply = ok
+				? (good ? std::wstring(L"정말요? 좋은 소식이네요! 다른 주민들에게도 전해 줄게요.")
+					: std::wstring(L"세상에, 그런 일이 있었단 말이에요…? 다들 조심해야겠어요."))
+				: std::wstring(L"아, 그 얘기는 저도 이미 들어서 알고 있어요.");
+			if (ok)
+			{
+				m_Toasts.Push(a.name + L"에게 소문을 전했습니다", Color::Rgb(206, 180, 255));
+				JsonWriter e = m_Ctx.monitor.BeginEvent("rumor.player_spread");
+				e.Field("zone", "village." + m_Def.villages[n.village].id).Field("npc", n.id).Field("rumor", rid);
+				m_Ctx.monitor.Send(e);
+			}
+			m_Dialogue.StartLine(n.special ? n.id : "", n.special ? L"" : a.name, n.special ? Color() : RoleColor(n.role),
+				good ? "happy" : "worried", reply);
+			return;
+		}
+	}
+
 	n.affinity += c.affinity;
 	if (n.tone.empty())
 		n.tone = c.tone;
 	const std::wstring amount = (c.affinity >= 0 ? L"+" : L"") + std::to_wstring(c.affinity);
-	m_Toasts.Push(m_Actors[n.actor].name + L"  호감도 " + amount,
+	m_Toasts.Push(a.name + L"  호감도 " + amount,
 		c.affinity >= 0 ? Color::Rgb(236, 110, 140) : Color::Rgb(130, 130, 146), m_Ctx.atlas.Find("heart"));
 	JsonWriter e = m_Ctx.monitor.BeginEvent("npc.affinity");
 	e.Field("zone", "village." + m_Def.villages[n.village].id).Field("npc", n.id).Field("delta", c.affinity)

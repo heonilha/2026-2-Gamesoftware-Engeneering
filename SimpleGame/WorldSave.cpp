@@ -67,6 +67,8 @@ bool WorldScene::SaveWorld() const
 				out << "memory\t" << i << '\t' << TextUtil::WideToUtf8(m) << '\n';
 		}
 		m_Rumors.Save(out);
+		for (int rid : m_PlayerRumors)
+			out << "playerrumor\t" << rid << '\n';
 		if (!out.good())
 			return false;
 	}
@@ -103,6 +105,7 @@ bool WorldScene::LoadWorld()
 	}
 
 	m_Rumors.BeginLoad();
+	m_PlayerRumors.clear();
 	std::vector<unsigned char> memoriesCleared(m_Npcs.size(), 0);
 	while (std::getline(lines, line))
 	{
@@ -197,6 +200,12 @@ bool WorldScene::LoadWorld()
 				memoriesCleared[i] = 1;
 			}
 			m_Npcs[i].memories.push_back(TextUtil::Utf8ToWide(f[2]));
+		}
+		else if (key == "playerrumor" && f.size() >= 2)
+		{
+			const int rid = I(1);
+			if (rid >= 0 && rid < (int)m_Rumors.All().size())
+				m_PlayerRumors.push_back(rid);
 		}
 	}
 
