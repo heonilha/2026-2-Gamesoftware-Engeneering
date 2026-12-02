@@ -69,6 +69,7 @@ void Input::Poll(const Frame* replay)
 	m_Now[Cancel] = KeyDown(VK_ESCAPE);
 	m_Now[MouseLeft] = KeyDown(VK_LBUTTON);
 	m_Now[PkMode] = KeyDown('P');
+	m_Now[Quests] = KeyDown('L');
 
 	POINT pt;
 	RECT rc;

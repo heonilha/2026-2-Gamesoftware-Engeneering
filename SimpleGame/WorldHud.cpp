@@ -152,6 +152,13 @@ void WorldScene::UpdateOverlay(float dt)
 		}
 	};
 
+	if (m_Overlay == Overlay::Quests)
+	{
+		if (in.Pressed(Input::Quests) || in.Pressed(Input::Cancel) || click)
+			m_Overlay = Overlay::None;
+		return;
+	}
+
 	if (m_Overlay == Overlay::Stats)
 	{
 		if (in.Pressed(Input::Stats) || in.Pressed(Input::Cancel))
@@ -519,7 +526,7 @@ void WorldScene::DrawHud()
 
 	if (m_Overlay == Overlay::None && !m_Dialogue.Active())
 	{
-		const std::wstring hint = L"WASD 이동   J·클릭 공격   Q 물약   P PK 모드   SPACE 대화·상호작용   C 캐릭터   ESC 메뉴";
+		const std::wstring hint = L"WASD 이동   J·클릭 공격   Q 물약   P PK 모드   SPACE 대화·상호작용   C 캐릭터   L 부탁   ESC 메뉴";
 		const float hw = m_Ctx.tiny.Measure(hint) + 28.f;
 		PanelStyle pill = DarkPanel();
 		pill.radius = 13.f;
@@ -537,6 +544,8 @@ void WorldScene::DrawHud()
 		DrawPauseMenu();
 	else if (m_Overlay == Overlay::Shop)
 		DrawShopWindow();
+	else if (m_Overlay == Overlay::Quests)
+		DrawQuestLog();
 }
 
 void WorldScene::DrawPlayerPanel()
@@ -1610,4 +1619,127 @@ void WorldScene::DrawShopWindow()
 
 	const std::wstring hint = L"W/S 선택   A/D 구매·판매 전환   SPACE·클릭 거래   ESC 닫기";
 	m_Ctx.tiny.Draw(hint, px + pw * 0.5f - m_Ctx.tiny.Measure(hint) * 0.5f, py + ph - 26.f, Fade(Color(0.65f, 0.65f, 0.7f), in));
+}
+
+// ---------------------------------------------------------------------------
+// quest log (L): favours in hand, ready to report, and done
+// ---------------------------------------------------------------------------
+void WorldScene::DrawQuestLog()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width(), H = (float)r->Height();
+	const float in = EaseOut(m_OverlayT / 0.25f);
+	Dim(r, 0.55f * in);
+	const float w = std::min(820.f, W - 60.f), h = std::min(640.f, H - 60.f);
+	const float x = std::floor((W - w) * 0.5f), y = std::floor((H - h) * 0.5f);
+	r->DrawPanel(x, y, w, h, WindowPanel(), in);
+
+	const float x0 = x + 34.f;
+	m_Ctx.title.Draw(L"부탁", x0, y + 18.f, Fade(INK, in));
+	m_Ctx.small.Draw(ClockText(), x0 + m_Ctx.title.Measure(L"부탁") + 18.f, y + 34.f, Fade(Color(0.75f, 0.75f, 0.8f), in));
+	Keycap(m_Ctx, L"L", x + w - 60.f, y + 26.f, in);
+	r->DrawRect(x + 24.f, y + 80.f, w - 48.f, 1.f, Color(1.f, 0.9f, 0.7f, 0.18f * in));
+
+	// ready to report first, then in progress, then done
+	std::vector<int> order;
+	for (int pass = 0; pass < 3; ++pass)
+		for (size_t q = 0; q < m_Quests.size(); ++q)
+		{
+			const int st = m_Quests[q].state;
+			if ((pass == 0 && st == QUEST_READY) || (pass == 1 && st == QUEST_ACTIVE) || (pass == 2 && st == QUEST_DONE))
+				order.push_back((int)q);
+		}
+	int available = 0;
+	for (size_t q = 0; q < m_Quests.size(); ++q)
+		if (QuestAvailable((int)q))
+			++available;
+
+	auto drawIcon = [&](const std::string& itemId, float cx, float cy, float box, float alpha) {
+		const ItemDef* item = m_Ctx.rpg.Item(itemId);
+		const Sprite* s = item ? m_Ctx.atlas.Find(item->icon) : nullptr;
+		if (!s)
+			return false;
+		const float sc = std::min(1.f, box / std::max(s->w, s->h));
+		m_Ctx.atlas.Draw(r, s, cx, cy + (s->ay - s->h * 0.5f) * sc, Color(1.f, 1.f, 1.f, alpha), false, sc);
+		return true;
+	};
+	auto chip = [&](const wchar_t* label, Color fill, float cx, float cy) {
+		PanelStyle c;
+		c.radius = 11.f;
+		c.fillTop = c.fillBottom = fill;
+		c.shadow.a = 0.f;
+		const float cw = m_Ctx.tiny.Measure(label) + 18.f;
+		r->DrawPanel(cx, cy, cw, 22.f, c, in);
+		m_Ctx.tiny.Draw(label, cx + 9.f, TextTop(m_Ctx.tiny, cy, 22.f), Fade(Color::Rgb(30, 24, 16), in));
+	};
+
+	float ry = y + 96.f;
+	const float bottom = y + h - 62.f;
+	int shown = 0;
+	for (int q : order)
+	{
+		const QuestDef& d = m_Def.quests[q];
+		const int st = m_Quests[q].state;
+		const bool done = st == QUEST_DONE;
+		const float rowH = done ? 42.f : 72.f;
+		if (ry + rowH > bottom)
+			break;
+		++shown;
+		PanelStyle row = DarkPanel();
+		row.radius = 12.f;
+		row.fillTop = row.fillBottom = st == QUEST_READY ? Color(0.36f, 0.28f, 0.12f, 0.75f) : Color(1.f, 1.f, 1.f, done ? 0.03f : 0.06f);
+		row.border = st == QUEST_READY ? Color(1.f, 0.82f, 0.45f, 0.8f) : Color(1.f, 1.f, 1.f, 0.08f);
+		row.borderWidth = 1.f;
+		row.shadow.a = 0.f;
+		r->DrawPanel(x + 24.f, ry, w - 48.f, rowH - 8.f, row, in);
+
+		const float tx = x + 40.f;
+		if (st == QUEST_READY)
+			chip(L"보고 가능", Color::Rgb(255, 206, 110), tx, ry + 10.f);
+		else if (st == QUEST_ACTIVE)
+			chip(L"진행 중", Color::Rgb(140, 190, 240), tx, ry + 10.f);
+		else
+			chip(L"완료", Color::Rgb(150, 150, 160), tx, ry + 8.f);
+
+		const int giver = NpcById(d.giver);
+		const std::wstring where = giver >= 0 ? m_Def.villages[m_Npcs[giver].village].name : std::wstring();
+		m_Ctx.textBold.Draw(d.title, tx + 100.f, ry + (done ? 6.f : 8.f), Fade(done ? Color(0.65f, 0.65f, 0.7f) : INK, in));
+		if (!done)
+		{
+			const std::wstring sub = SpeakerName(d.giver) + (where.empty() ? std::wstring() : L" · " + where) + L"   " + QuestProgressText(q);
+			m_Ctx.small.Draw(sub, tx + 100.f, ry + 38.f, Fade(Color(0.78f, 0.78f, 0.84f), in));
+		}
+
+		// rewards (right aligned): item icon × n, EXP, gold
+		float rx = x + w - 44.f;
+		auto rightText = [&](const std::wstring& t, Color c) {
+			rx -= m_Ctx.smallBold.Measure(t);
+			m_Ctx.smallBold.Draw(t, rx, ry + (done ? 10.f : 14.f), Fade(c, done ? 0.5f * in : in));
+			rx -= 14.f;
+		};
+		if (d.gold > 0)
+			rightText(std::to_wstring(d.gold) + L" G", GOLD);
+		if (d.exp > 0)
+			rightText(L"EXP " + std::to_wstring(d.exp), C_EXP_TOP);
+		if (!d.item.empty() && d.itemCount > 0)
+		{
+			rightText(L"×" + std::to_wstring(d.itemCount), INK);
+			if (drawIcon(d.item, rx - 14.f, ry + (done ? 20.f : 24.f), 30.f, done ? 0.5f * in : in))
+				rx -= 34.f;
+		}
+		// what a "bring" favour asks for, next to its progress
+		if (!done && d.kind == "bring")
+			drawIcon(d.target, x + w - 60.f, ry + 48.f, 22.f, in);
+		ry += rowH;
+	}
+
+	std::wstring foot;
+	if (order.empty())
+		foot = L"아직 맡은 부탁이 없습니다. 마을의 이름 있는 이웃에게 인사해 보세요.";
+	else if (shown < (int)order.size())
+		foot = L"…외 " + std::to_wstring(order.size() - shown) + L"개";
+	if (available > 0)
+		foot += (foot.empty() ? L"" : L"   ") + std::wstring(L"지금 받을 수 있는 부탁 ") + std::to_wstring(available) + L"개";
+	if (!foot.empty())
+		m_Ctx.small.Draw(foot, x0, y + h - 44.f, Fade(Color(0.75f, 0.75f, 0.8f), in));
 }

@@ -21,6 +21,11 @@ namespace
 	const float PI = 3.14159265f;
 
 	const float NPC_SPEED = 1.35f;        // tiles/s, a stroll
+	// Villagers move every frame (60 Hz) but decide - wake up, pick the next task, react to the
+	// player passing by - on a 10 Hz tick. Each villager's tick is offset by its index so the
+	// decisions (some run A*) are spread over the frames instead of landing on the same one.
+	const float NPC_THINK = 0.1f;
+	const int NPC_THINK_SLOTS = 6;        // 60 Hz / 10 Hz
 	const float NPC_RUN = 2.8f;
 	const float CARRIER_SPEED = 1.9f;
 	const float RECOGNIZE_RANGE = 5.5f;   // witnesses closer than this know who did it
@@ -113,6 +118,7 @@ int WorldScene::AddNpc(int village, const std::string& look, NpcRole role, const
 	n.chatCd = 3.f + Rand01() * 10.f;
 	n.taskT = Rand01() * 3.f;
 	n.stayT = 30.f + Rand01() * 60.f;
+	n.thinkT = NPC_THINK * (float)(m_Npcs.size() % NPC_THINK_SLOTS) / NPC_THINK_SLOTS;
 	AssignSleepHours(n);
 
 	Actor a;
@@ -735,10 +741,15 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 	AdvanceAttack(a, dt);
 	a.moving = false;
 	const Actor& me = Me();
+	// decision tick (10 Hz); everything that moves the villager still runs every frame
+	n.thinkT -= dt;
+	const bool think = n.thinkT <= 0.f;
+	if (think)
+		n.thinkT = n.thinkT < -NPC_THINK ? NPC_THINK : n.thinkT + NPC_THINK;
 
 	if (n.task == NpcTask::Sleep)
 	{
-		if (ShouldSleep(n))
+		if (!think || ShouldSleep(n))
 			return;
 		// morning: out of the house and into the day
 		n.indoors = false;
@@ -905,7 +916,9 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 		break;
 	}
 
-	// idle: a polite glance at a passer-by, keep away from someone they fear
+	// idle: a polite glance at a passer-by, keep away from someone they fear (decided at 10 Hz)
+	if (!think)
+		return;
 	const float pdx = me.x - a.x, pdy = me.y - a.y;
 	if (std::fabs(pdx) < 3.5f && std::fabs(pdy) < 3.5f && Alive(me))
 	{

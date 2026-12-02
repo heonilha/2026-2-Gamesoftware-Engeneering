@@ -278,6 +278,12 @@ void WorldScene::Update(float dt)
 			m_MenuRow = 0;
 			return;
 		}
+		if (in.Pressed(Input::Quests))
+		{
+			m_Overlay = Overlay::Quests;
+			m_OverlayT = 0.f;
+			return;
+		}
 	}
 
 	float wdt = dt;
@@ -2198,6 +2204,26 @@ void WorldScene::SetupDebug(int scene)
 			for (int i = 0; i < 40; ++i)
 				m_Dialogue.Update(0.1f);
 		}
+		break;
+	}
+	case 16: // the quest log (L) with favours in every state
+	{
+		const struct { const char* id; int state; int progress; } FAVOURS[] = {
+			{ "sohee_jelly", QUEST_ACTIVE, 0 }, { "elder_outskirts", QUEST_READY, 6 },
+			{ "daeho_boars", QUEST_ACTIVE, 2 }, { "sunja_letter", QUEST_DONE, 0 },
+		};
+		for (const auto& f : FAVOURS)
+		{
+			const int q = m_Def.FindQuest(f.id);
+			if (q >= 0)
+			{
+				m_Quests[q].state = f.state;
+				m_Quests[q].progress = f.progress;
+			}
+		}
+		m_P.AddItem("jelly", 3);
+		m_Overlay = Overlay::Quests;
+		m_OverlayT = 1.f;
 		break;
 	}
 	default: // new game in front of the hub's hall

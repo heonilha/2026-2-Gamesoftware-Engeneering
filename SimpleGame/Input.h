@@ -8,7 +8,7 @@
 class Input
 {
 public:
-	enum Key { Up, Down, Left, Right, Confirm, Screenshot, Attack, Potion, Stats, Cancel, MouseLeft, PkMode, Count };
+	enum Key { Up, Down, Left, Right, Confirm, Screenshot, Attack, Potion, Stats, Cancel, MouseLeft, PkMode, Quests, Count };
 
 	// Everything the simulation reads from the input in one tick (see Replay.h).
 	struct Frame

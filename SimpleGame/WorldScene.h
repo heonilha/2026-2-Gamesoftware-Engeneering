@@ -55,7 +55,7 @@ private:
 	static constexpr float TALK_RANGE = 1.8f;
 
 	enum class MState { Idle, Wander, Chase, Windup, Attack, Recover, Stunned, Return, Dying, Dead };
-	enum class Overlay { None, Stats, Pause, Result, Shop };
+	enum class Overlay { None, Stats, Pause, Result, Shop, Quests };
 	enum class ActorKind { Player, Bot, Npc };
 
 	struct MonsterFrames
@@ -171,6 +171,7 @@ private:
 		Facing postFacing = Facing::Down;
 		bool stationary = false;           // special NPCs that never leave their post
 		bool indoors = false;              // asleep at home: not drawn, not talkable, not a witness
+		float thinkT = 0.f;                // next decision tick (villager AI decides at 10 Hz, see UpdateNpc)
 		float bedHour = 22.f, wakeHour = 6.f;
 
 		NpcTask task = NpcTask::Idle;
@@ -435,6 +436,7 @@ private:
 	void DrawQuickBar();
 	void DrawBanner();
 	void DrawStatWindow();
+	void DrawQuestLog();   // WorldHud.cpp: the favours in hand (L)
 	void DrawPauseMenu();
 	void DrawResult();
 	void DrawDeath();
