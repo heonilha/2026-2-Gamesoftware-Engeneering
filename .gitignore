@@ -35,3 +35,6 @@ Tools/asset_gen/.cache/
 
 # Local save data
 SimpleGame/save/
+
+tests/out/
+SimpleGame/logs/
