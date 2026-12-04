@@ -47,6 +47,17 @@ def tape_length(path):
     return end / 60.0
 
 
+def zero_checkpoints(path):
+    """Ticks whose state hash is 0: no world was running (a sealed tape should never have one)."""
+    ticks = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            p = line.split()
+            if len(p) >= 3 and p[0] == "h" and int(p[2], 16) == 0:
+                ticks.append(int(p[1]))
+    return ticks
+
+
 def run_tape(exe, tape, timeout_scale):
     if os.path.exists(RESULT):
         os.remove(RESULT)
@@ -67,7 +78,11 @@ def run_tape(exe, tape, timeout_scale):
             parts = f.read().split()
         if parts:
             verdict = parts[0] if len(parts) < 3 else f"{parts[0]} ({parts[1]} ok, {parts[2]} bad)"
-    detail = "\n".join(l for l in out.splitlines() if l.startswith("replay:"))
+        with open(RESULT, encoding="utf-8") as f:
+            notes = f.read().splitlines()[1:]   # MISMATCH lines (stdout is lost: the game is a GUI app)
+    else:
+        notes = []
+    detail = "\n".join(notes + [l for l in out.splitlines() if l.startswith("replay:")])
     return verdict, seconds, time.time() - start, detail
 
 
@@ -91,6 +106,14 @@ def main():
     failed = 0
     for tape in tapes:
         verdict, seconds, took, detail = run_tape(exe, tape, args.timeout_scale)
+        if verdict.startswith("SEALED"):
+            # a scripted tape got its reference hashes just now: a second run must reproduce them
+            print(f"  seal  {os.path.basename(tape):28s} {seconds:7.1f} s of play  {took:6.1f} s  {verdict}")
+            verdict, seconds, took, detail = run_tape(exe, tape, args.timeout_scale)
+            empty = zero_checkpoints(tape)
+            if empty:
+                # the script wandered out of the world (title screen...): it would test nothing from there on
+                verdict, detail = "LEFT THE WORLD", f"state hash is 0 from tick {empty[0]} - fix the script and --force it"
         ok = verdict.startswith("OK")
         failed += not ok
         print(f"  {'PASS' if ok else 'FAIL'}  {os.path.basename(tape):28s} {seconds:7.1f} s of play  {took:6.1f} s  {verdict}")
