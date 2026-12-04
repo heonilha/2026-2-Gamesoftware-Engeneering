@@ -56,11 +56,15 @@ public:
 	Input::Frame FrameAt(int tick);
 	// both: after <tick> updates; record writes it, replay compares it
 	void Check(const Checkpoint& cp);
-	// record: close the tape; replay: print the verdict
+	// record: close the tape; replay: print the verdict. A tape without checkpoints (made by
+	// Tools/make_tape.py) is "sealed" by its first replay: the hashes it produced are written into it,
+	// and every later replay is compared against them.
 	void Finish(int tick);
+	void SetWorldSeed(uint32_t seed) { m_WorldSeed = seed; }
 
 private:
 	void Write(const std::string& line);
+	bool Seal(int tick);
 
 	Mode m_Mode = Mode::Off;
 	std::string m_Path;
@@ -83,4 +87,7 @@ private:
 	size_t m_NextCheck = 0;
 	int m_Matched = 0;
 	int m_Mismatches = 0;
+	std::vector<Checkpoint> m_Produced;   // replay of an unsealed tape
+	std::vector<std::string> m_Notes;     // mismatch descriptions for logs/replay_result.txt
+	uint32_t m_WorldSeed = 0;
 };

@@ -155,7 +155,10 @@ void Game::StartFirstScene()
 	m_Scene = CreateScene(first);
 	if (!m_RecordPath.empty())
 		m_Tape.StartRecord(m_RecordPath, m_Ctx.layout.seed, m_DebugScene);
-	else if (Replaying() && m_Tape.Seed() != m_Ctx.layout.seed)
+	if (Replaying())
+		m_Tape.SetWorldSeed(m_Ctx.layout.seed);
+	// seed 0 = a scripted tape that has not been sealed yet: it runs in whatever world this is
+	if (Replaying() && m_Tape.Seed() != 0 && m_Tape.Seed() != m_Ctx.layout.seed)
 		std::cout << "replay: WARNING - recorded in world seed " << m_Tape.Seed() << ", this world is " << m_Ctx.layout.seed << "\n";
 	JsonWriter e = m_Ctx.monitor.BeginEvent("scene.enter");
 	e.Field("scene", m_Scene->MonitorName());

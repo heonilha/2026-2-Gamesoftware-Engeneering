@@ -180,6 +180,11 @@ void InputTape::Check(const Checkpoint& cp)
 	}
 	if (m_Mode != Mode::Replay)
 		return;
+	if (m_Checks.empty())
+	{
+		m_Produced.push_back(cp);   // an unsealed (scripted) tape: these become its reference hashes
+		return;
+	}
 	while (m_NextCheck < m_Checks.size() && m_Checks[m_NextCheck].tick < cp.tick)
 		++m_NextCheck;
 	if (m_NextCheck >= m_Checks.size() || m_Checks[m_NextCheck].tick != cp.tick)
@@ -192,12 +197,41 @@ void InputTape::Check(const Checkpoint& cp)
 	}
 	if (++m_Mismatches > 3)
 		return;   // the first few are enough; everything after a divergence differs anyway
-	std::cout << "replay: MISMATCH at tick " << cp.tick << " (" << cp.tick / 60.f << " s):";
+	std::ostringstream note;
+	note << "MISMATCH at tick " << cp.tick << " (" << cp.tick / 60.f << " s):";
 	for (const auto& w : want.parts)
 		for (const auto& g : cp.parts)
 			if (g.first == w.first && g.second != w.second)
-				std::cout << " " << w.first;
-	std::cout << "\n";
+				note << " " << w.first;
+	std::cout << "replay: " << note.str() << "\n";
+	m_Notes.push_back(note.str());
+}
+
+bool InputTape::Seal(int tick)
+{
+	// header with the world it actually ran in, the input as given, then the hashes this run produced
+	std::ofstream out(m_Path, std::ios::binary | std::ios::trunc);
+	if (!out)
+		return false;
+	out << "haetsal-replay 1\n";
+	out << "seed " << m_WorldSeed << "\n";
+	out << "data " << Hex(DataHash()) << "\n";
+	out << "scene " << m_Scene << "\n";
+	for (const auto& fr : m_Frames)
+	{
+		char buf[96];
+		sprintf_s(buf, "f %d %x %d %d %d\n", fr.first, fr.second.keys, fr.second.mx, fr.second.my, fr.second.inside ? 1 : 0);
+		out << buf;
+	}
+	for (const Checkpoint& cp : m_Produced)
+	{
+		out << "h " << cp.tick << " " << Hex(cp.total);
+		for (const auto& p : cp.parts)
+			out << " " << p.first << "=" << Hex(p.second);
+		out << "\n";
+	}
+	out << "end " << tick << "\n";
+	return out.good();
 }
 
 void InputTape::Finish(int tick)
@@ -215,12 +249,19 @@ void InputTape::Finish(int tick)
 	}
 	else if (m_Mode == Mode::Replay)
 	{
-		std::cout << "replay: " << (m_Mismatches == 0 ? "OK" : "DIVERGED") << " - " << m_Matched << " checkpoints matched, "
-			<< m_Mismatches << " mismatched, " << tick << " ticks\n";
-		// one line for scripts / CI: OK|DIVERGED matched mismatched ticks
+		// first line for scripts / CI: OK|DIVERGED|SEALED matched mismatched ticks, then the mismatch notes
+		const char* verdict = m_Mismatches != 0 ? "DIVERGED" : "OK";
+		if (m_Checks.empty())
+			verdict = Seal(tick) ? "SEALED" : "SEAL-FAILED";
+		std::cout << "replay: " << verdict << " - " << (m_Checks.empty() ? (int)m_Produced.size() : m_Matched)
+			<< " checkpoints, " << m_Mismatches << " mismatched, " << tick << " ticks\n";
 		_mkdir("logs");
 		std::ofstream out("logs/replay_result.txt");
 		if (out)
-			out << (m_Mismatches == 0 ? "OK" : "DIVERGED") << " " << m_Matched << " " << m_Mismatches << " " << tick << "\n";
+		{
+			out << verdict << " " << (m_Checks.empty() ? (int)m_Produced.size() : m_Matched) << " " << m_Mismatches << " " << tick << "\n";
+			for (const std::string& n : m_Notes)
+				out << n << "\n";
+		}
 	}
 }
