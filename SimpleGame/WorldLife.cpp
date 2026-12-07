@@ -113,59 +113,79 @@ void WorldScene::AssignSleepHours(Npc& n)
 }
 
 // Darkness over the world, then warm lamp light and the player's lantern on top of it.
+// Drawn darker than Darkness() (which also drives gameplay: monster aggro) so a night reads as
+// night: a deep blue wash, darker screen edges, lit doorsteps and wide lamp pools.
 void WorldScene::DrawNight()
 {
-	const float dark = Darkness();
+	const float dark = std::min(0.72f, Darkness() * 1.28f);
 	if (dark <= 0.01f)
 		return;
 	const float W = (float)m_R->Width(), H = (float)m_R->Height();
 	const float h = Hour();
 	// dusk is warm, the night blue
 	const float warm = h >= 16.f && h < 21.f ? Clamp01((21.f - h) / 3.f) : (h >= 4.f && h < 7.f ? 0.4f : 0.f);
-	const Color tint(Lerp(0.03f, 0.32f, warm), Lerp(0.05f, 0.16f, warm), Lerp(0.16f, 0.08f, warm), dark);
+	const Color tint(Lerp(0.02f, 0.32f, warm), Lerp(0.035f, 0.16f, warm), Lerp(0.13f, 0.08f, warm), dark);
 	m_R->DrawRect(0.f, 0.f, W, H, tint);
 
-	const float k = Clamp01((dark - 0.08f) / 0.4f);
+	const float k = Clamp01((dark - 0.08f) / 0.45f);
 	if (k <= 0.f)
 		return;
+	// the edges of the view fall off into the dark
+	PanelStyle vig;
+	vig.radius = 280.f;
+	vig.fillTop = vig.fillBottom = Color(0.f, 0.f, 0.f, 0.f);
+	vig.shadow = Color(0.01f, 0.015f, 0.05f, 0.55f * k);
+	vig.shadowSize = 260.f;
+	vig.shadowOffsetY = 0.f;
+	vig.inverseShadow = true;
+	m_R->DrawPanel(W * 0.08f, H * 0.1f, W * 0.84f, H * 0.8f, vig);
+
 	const Actor& me = Me();
+	auto glow = [&](float cx, float cy, float rx, float ry, const Color& c) {
+		FxParams g;
+		g.type = FxType::Glow;
+		g.cx = cx;
+		g.cy = cy;
+		g.rx = rx;
+		g.ry = ry;
+		g.color = c;
+		g.color2 = c;
+		m_R->DrawFx(g);
+	};
+	auto onScreen = [&](float wx, float wy, float& sx, float& sy) {
+		if (std::fabs(wx - me.x) > 24.f || std::fabs(wy - me.y) > 24.f)
+			return false;
+		ToScreen(wx, wy, sx, sy);
+		return sx > -200.f && sx < W + 200.f && sy > -200.f && sy < H + 300.f;
+	};
+	// someone is still up in most houses: light spills onto the doorstep
+	for (size_t v = 0; v < m_Layout.villages.size(); ++v)
+	{
+		const auto& houses = m_Layout.villages[v].houses;
+		for (size_t i = 0; i < houses.size(); ++i)
+		{
+			if ((v * 7 + i * 3) % 5 == 0)
+				continue;   // a few are dark
+			float sx, sy;
+			if (!onScreen(houses[i].door.x, houses[i].door.y, sx, sy))
+				continue;
+			glow(sx, sy - 10.f, 70.f, 32.f, Color(1.f, 0.7f, 0.36f, 0.32f * k));
+		}
+	}
 	for (const Vec2& l : m_Lamps)
 	{
-		if (std::fabs(l.x - me.x) > 24.f || std::fabs(l.y - me.y) > 24.f)
-			continue;
 		float sx, sy;
-		ToScreen(l.x, l.y, sx, sy);
-		if (sx < -150.f || sx > W + 150.f || sy < -150.f || sy > H + 250.f)
+		if (!onScreen(l.x, l.y, sx, sy))
 			continue;
-		FxParams pool;
-		pool.type = FxType::Glow;
-		pool.cx = sx;
-		pool.cy = sy - 4.f;
-		pool.rx = 120.f;
-		pool.ry = 60.f;
-		pool.color = Color(1.f, 0.72f, 0.38f, 0.42f * k);
-		pool.color2 = pool.color;
-		m_R->DrawFx(pool);
-		FxParams bulb = pool;
-		bulb.cy = sy - 60.f;
-		bulb.rx = bulb.ry = 34.f;
-		bulb.color = Color(1.f, 0.88f, 0.6f, 0.8f * k);
-		bulb.color2 = bulb.color;
-		m_R->DrawFx(bulb);
+		glow(sx, sy - 4.f, 165.f, 80.f, Color(1.f, 0.7f, 0.36f, 0.48f * k));    // pool on the ground
+		glow(sx, sy - 60.f, 60.f, 60.f, Color(1.f, 0.82f, 0.5f, 0.35f * k));    // halo
+		glow(sx, sy - 60.f, 26.f, 26.f, Color(1.f, 0.93f, 0.72f, 0.9f * k));    // bulb
 	}
 	if (Alive(me))
 	{
 		float sx, sy;
 		ToScreen(me.x, me.y, sx, sy);
-		FxParams lantern;
-		lantern.type = FxType::Glow;
-		lantern.cx = sx;
-		lantern.cy = sy - 30.f;
-		lantern.rx = 150.f;
-		lantern.ry = 95.f;
-		lantern.color = Color(1.f, 0.85f, 0.62f, 0.22f * k);
-		lantern.color2 = lantern.color;
-		m_R->DrawFx(lantern);
+		glow(sx, sy - 30.f, 160.f, 100.f, Color(1.f, 0.85f, 0.62f, 0.26f * k));
 	}
 }
 
