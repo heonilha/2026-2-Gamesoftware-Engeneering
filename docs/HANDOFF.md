@@ -51,7 +51,7 @@
 | `Json.*` | 저장용 작은 JSON 파서/출력기 |
 | `Rumor.*`, `Assets/data/rumors.txt` | **소문 시스템(렌더링과 분리된 순수 시뮬레이션)**: 목격 → 수다 → 왜곡(부풀림/엉뚱한 사람 지목) → 행상 전파 → 식음, 마을 분위기 계산 |
 | `DialogueView.*`, `Assets/dialogue.txt` | 대화창 UI, 특별 NPC 7명의 대사 그래프(말투 선택지·호감도·기억) |
-| `SaveData.*` | `save/save.json`(형식 2): 공유 `player` 블록 + `worlds["core:haetsal"]`, 네임스페이스 ID, 버전·마이그레이션, 백업 |
+| `SaveData.*` | `save/save.json`(형식 3): 공유 `player` 블록 + `worlds["heonilha:haetsal"]`, 네임스페이스 ID, 버전·마이그레이션, 백업 |
 | `Monitor.*`, `Tools/monitor/` | 게임 상태 JSON 송신 → 로컬 서버 → HTML 대시보드(마을별 분위기 추이, 소문×마을 확산표, 소문 확산 곡선) |
 
 ### 에셋 파이프라인

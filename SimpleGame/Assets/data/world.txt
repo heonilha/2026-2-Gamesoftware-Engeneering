@@ -20,7 +20,7 @@
 #            방식: post(낮에는 자리를 지킴) | wander(마을을 돌아다님) | carrier(마을 사이를 오감)
 #            자리: hall | shop | farm | pavilion (햇살마을) | plaza | work | house:<집 스프라이트>
 #
-# [world] 의 id 는 세이브 키("core:<id>"), day_length 는 게임 속 하루의 실제 초, start_hour 는 새 게임 시작 시각
+# [world] 의 id 는 세이브 키("heonilha:<id>"), day_length 는 게임 속 하루의 실제 초, start_hour 는 새 게임 시작 시각
 
 [world]
 id: haetsal

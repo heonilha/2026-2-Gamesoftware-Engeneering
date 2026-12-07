@@ -12,15 +12,26 @@
 
 #include "TextUtil.h"
 
-const char* const SaveData::CORE_NS = "core";
+const char* const SaveData::CORE_NS = "heonilha";
+const char* const SaveData::LEGACY_NS = "core";
 
 namespace
 {
-	const char* const SAVE_DIR = "save";
-	const char* const SAVE_PATH = "save/save.json";
-	const char* const TEMP_PATH = "save/save.json.tmp";
-	const char* const BACKUP_PATH = "save/save.json.bak";
-	const char* const LEGACY_PATH = "save/save.txt";   // format 1
+	std::string s_Dir = "save";   // --savecheck points this at a scratch folder
+	std::string s_Save, s_Temp, s_Backup, s_Legacy;
+	void SetPaths()
+	{
+		s_Save = s_Dir + "/save.json";
+		s_Temp = s_Dir + "/save.json.tmp";
+		s_Backup = s_Dir + "/save.json.bak";
+		s_Legacy = s_Dir + "/save.txt";   // format 1
+	}
+	struct PathInit { PathInit() { SetPaths(); } } s_PathInit;
+#define SAVE_DIR s_Dir.c_str()
+#define SAVE_PATH s_Save.c_str()
+#define TEMP_PATH s_Temp.c_str()
+#define BACKUP_PATH s_Backup.c_str()
+#define LEGACY_PATH s_Legacy.c_str()
 	const char* const FORMAT = "haetsal-save";
 
 	enum class DocState { Missing, Ok, Corrupt, TooNew };
@@ -40,6 +51,35 @@ namespace
 		return doc;
 	}
 
+	std::string Renamed(const std::string& id)
+	{
+		const std::string old = std::string(SaveData::LEGACY_NS) + ":";
+		return id.compare(0, old.size(), old) == 0 ? std::string(SaveData::CORE_NS) + ":" + id.substr(old.size()) : id;
+	}
+
+	// "core:haetsal" -> "heonilha:haetsal" in the world keys and the player's item ids
+	void RenameNamespace(Json& doc)
+	{
+		Json worlds = Json::MakeObject();
+		for (const auto& m : doc.Get("worlds").Members())
+			worlds.Set(Renamed(m.first), m.second);
+		doc.Set("worlds", std::move(worlds));
+		const Json* player = doc.Find("player");
+		if (!player || !player->IsObject())
+			return;
+		Json p = *player;
+		Json items = Json::MakeArray();
+		for (const Json& it : p.Get("items").Items())
+		{
+			Json copy = it;
+			if (copy.IsObject())
+				copy.Set("id", Renamed(copy.Get("id").Str()));
+			items.Push(std::move(copy));
+		}
+		p.Set("items", std::move(items));
+		doc.Set("player", std::move(p));
+	}
+
 	// Lifts a document one version at a time up to FORMAT_VERSION. A new format adds a step here;
 	// files on disk are only rewritten by the next save.
 	void Upgrade(Json& doc, int from)
@@ -48,7 +88,9 @@ namespace
 		{
 			switch (v)
 			{
-			// case 2: (2 -> 3) e.g. rename a field in every world block
+			case 2:   // 2 -> 3: this game's namespace was "core", now the author's own (worlds get merged)
+				RenameNamespace(doc);
+				break;
 			default:
 				break;
 			}
@@ -114,7 +156,7 @@ namespace
 		return version == 1;
 	}
 
-	// "core:potion" -> "potion"; ids without a namespace are ours (a hand-edited save); "" for another namespace
+	// "heonilha:potion" -> "potion"; ids without a namespace are ours (a hand-edited save); "" for another namespace
 	std::string CoreItem(const std::string& key)
 	{
 		const size_t colon = key.find(':');
@@ -279,4 +321,56 @@ bool SaveData::Save(const PlayerProgress& p, const std::string& worldKey, const 
 		return false;
 	}
 	return true;
+}
+
+bool SaveData::SelfTest()
+{
+	// a format-2 save as the previous release wrote it, in a scratch folder (the real save is not touched)
+	const std::string keepDir = s_Dir;
+	s_Dir = "logs/savecheck";
+	SetPaths();
+	_mkdir("logs");
+	_mkdir(SAVE_DIR);
+	DeleteFileA(BACKUP_PATH);
+	{
+		std::ofstream out(SAVE_PATH, std::ios::trunc | std::ios::binary);
+		out << R"({"format": "haetsal-save", "version": 2,
+			"player": {"level": 7, "gold": 230, "attr": [5, 8, 5, 6], "hp": 50, "karma": 3,
+				"items": [{"id": "core:potion", "count": 3}, {"id": "kim:fish", "count": 2}], "kim_badge": 1},
+			"worlds": {"core:haetsal": {"version": 1, "seed": 20261021}, "kim:lake": {"fish": 9}}})";
+	}
+	int failures = 0;
+	auto expect = [&](bool ok, const char* what) {
+		std::cout << "savecheck: " << (ok ? "ok   " : "FAIL ") << what << "\n";
+		failures += !ok;
+	};
+	PlayerProgress p;
+	expect(Load(p), "format 2 save loads");
+	expect(p.level == 7 && p.gold == 230, "player fields kept");
+	int potions = 0;
+	for (const InventorySlot& s : p.inventory)
+		if (s.item == "potion")
+			potions += s.count;
+	expect(potions == 3, "core:potion read as our potion");
+	Json world;
+	expect(LoadWorld("heonilha:haetsal", world) && world.Get("seed").Int() == 20261021, "core:haetsal found as heonilha:haetsal");
+	expect(Save(p, "heonilha:haetsal", &world), "saves");
+	Json doc;
+	const std::string text = TextUtil::ReadUtf8File(SAVE_PATH, nullptr);
+	expect(Json::Parse(text, doc) && doc.Get("version").Int() == FORMAT_VERSION, "written as the current format");
+	expect(doc.Get("worlds").Find("heonilha:haetsal") && !doc.Get("worlds").Find("core:haetsal"), "old world key gone");
+	expect(doc.Get("worlds").Find("kim:lake") != nullptr, "another student's world block kept");
+	bool fish = false, corePotion = false, ourPotion = false;
+	for (const Json& it : doc.Get("player").Get("items").Items())
+	{
+		fish |= it.Get("id").Str() == "kim:fish";
+		corePotion |= it.Get("id").Str() == "core:potion";
+		ourPotion |= it.Get("id").Str() == "heonilha:potion";
+	}
+	expect(fish && ourPotion && !corePotion, "items renamed, other namespaces kept");
+	expect(doc.Get("player").Get("kim_badge").Int() == 1, "unknown player fields kept");
+	s_Dir = keepDir;
+	SetPaths();
+	std::cout << "savecheck: " << (failures ? "FAILED" : "OK") << "\n";
+	return failures == 0;
 }

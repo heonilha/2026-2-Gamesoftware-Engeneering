@@ -1,4 +1,4 @@
-"""One-command smoke test: build -> map check -> screenshots of scripted scenes -> replay tapes.
+"""One-command smoke test: build -> map check -> save migration -> screenshots of scripted scenes -> replay tapes.
 
     python Tools/smoke_test.py                  # Debug build
     python Tools/smoke_test.py --config Release
@@ -65,6 +65,9 @@ def main():
 
     code, out, took = run([exe, "--mapcheck", "3", "--monitor", "off"], cwd=GAME_DIR, timeout=300)
     step("mapcheck (3 seeds)", code == 0, took, f"exit {code}")
+
+    code, out, took = run([exe, "--savecheck"], cwd=GAME_DIR, timeout=60)
+    step("savecheck (format 2 -> 3)", code == 0, took, f"exit {code}")
 
     scenes = [int(s) for s in args.scenes.split(",")] if args.scenes else list(SCENES)
     for n in scenes:

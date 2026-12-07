@@ -137,9 +137,9 @@
 {
   "format": "haetsal-save",
   "version": 2,
-  "player": { "level": 7, "gold": 230, "attr": [5, 8, 5, 6], "items": [{ "id": "core:potion", "count": 3 }] },
+  "player": { "level": 7, "gold": 230, "attr": [5, 8, 5, 6], "items": [{ "id": "heonilha:potion", "count": 3 }] },
   "worlds": {
-    "core:haetsal": { "version": 1, "seed": 20261021, "villagers": 100, "clock": { "day": 3, "seconds": 212.5 },
+    "heonilha:haetsal": { "version": 1, "seed": 20261021, "villagers": 100, "clock": { "day": 3, "seconds": 212.5 },
                       "quests": { "daeho_boars": { "state": "active", "progress": 2 } },
                       "npcs": [ ... ], "rumors": { "list": [ ... ], "beliefs": [[0, 4, 0.82, 311.5, 0], ...] } },
     "friend:island": { "...": "이 빌드가 모르는 월드 블록은 그대로 보존" }
@@ -147,12 +147,15 @@
 }
 ```
 
-- **네임스페이스 ID**: 월드 키(`core:haetsal`)와 아이템(`core:potion`). 다른 사람이 만든 월드가 들어오면
+- **네임스페이스 ID**: 월드 키(`heonilha:haetsal`)와 아이템(`heonilha:potion`). 다른 사람이 만든 월드가 들어오면
   `friend:island` 같은 블록과 `friend:shell` 같은 아이템이 생기는데, 이 빌드는 그걸 읽지 못해도 **지우지 않고 다시 써 줍니다**
   (모르는 플레이어 필드도 마찬가지).
 - **버전과 마이그레이션**: 최상위 `version`은 파일 형식, 월드 블록의 `version`은 그 월드 스키마. 읽을 때 `Upgrade()`가 한 단계씩 올리고,
   **더 새 버전이 쓴 저장은 읽지도 덮어쓰지도 않습니다**. 형식 1(`save/save.txt` + `save/world.txt` 텍스트)은 처음 이어하기 때
   변환되어 다음 저장부터 `save.json`으로 바뀝니다(옛 파일은 지우지 않음).
+- **형식 3 (12/07)**: 이 게임의 네임스페이스를 `core`에서 작성자 ID `heonilha`로 바꿨습니다. 80명의 게임이 한 월드로 합쳐지면
+  `core`는 누구나 쓸 법한 이름이라 충돌합니다. 형식 2 저장의 `core:*` 월드 키와 아이템은 읽을 때 `heonilha:*`로 바뀝니다.
+  `SimpleGame.exe --savecheck`가 임시 폴더(`logs/savecheck`)에서 이 변환을 검사합니다(실제 저장은 건드리지 않음).
 - **안전한 쓰기**: 임시 파일에 쓰고 `ReplaceFile`로 교체, 직전 저장은 `save.json.bak`으로 남아 본 파일이 깨지면 그걸 읽습니다.
 - 월드 블록에는 주민(신원·생사·이주 대기·위치·호감도/말투/기억), 모든 소문 판본과 주민별 믿음, 부탁 진행, 시계, 방문 마을,
   열린 상자, 플레이어 위치가 들어갑니다. 월드 시드나 주민 수가 다르면 그 블록은 무시합니다.

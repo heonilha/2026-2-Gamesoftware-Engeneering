@@ -23,6 +23,7 @@ but WITHOUT ANY WARRANTY.
 
 #include "Context.h"
 #include "Game.h"
+#include "SaveData.h"
 #include "Input.h"
 #include "Renderer.h"
 #include "World.h"
@@ -116,8 +117,13 @@ int main(int argc, char** argv)
 	std::string worldId = "haetsal";
 	std::string recordPath, replayPath;
 	for (int i = 1; i < argc; ++i)
+	{
 		if (strcmp(argv[i], "--fast") == 0)
 			g_ReplayFast = true;
+		// --savecheck: upgrade a format-2 save in logs/savecheck and verify it (exit 0 = ok)
+		if (strcmp(argv[i], "--savecheck") == 0)
+			return SaveData::SelfTest() ? 0 : 1;
+	}
 	for (int i = 1; i + 1 < argc; ++i)
 	{
 		if (strcmp(argv[i], "--shot") == 0)

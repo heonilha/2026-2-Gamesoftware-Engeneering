@@ -39,7 +39,7 @@ public:
 	// villagers (who they are, alive or not, what they remember), rumors and beliefs, quests,
 	// visited villages, opened chests, where the player stood. See WorldSave.cpp.
 	static const char* WORLD_SAVE_PATH;   // format 1 file, only read to migrate it
-	std::string WorldKey() const;         // "core:haetsal"
+	std::string WorldKey() const;         // "heonilha:haetsal"
 	Json SaveWorld() const;
 	bool LoadWorld();
 

@@ -16,7 +16,7 @@
 #include "TextUtil.h"
 
 // World save: this world's block inside save/save.json (see SaveData.h), under "worlds" /
-// "core:<world id>". Everything the villages remember between sessions:
+// "heonilha:<world id>". Everything the villages remember between sessions:
 //   { "version": 1, "seed", "villagers",          the block is ignored if the world changed
 //     "time", "event_t", "clock": {"day", "seconds"},
 //     "player_pos": [x, y], "visited": [0/1 per village], "chests": [opened chest indices],

@@ -82,7 +82,7 @@ struct QuestDef
 
 struct WorldDef
 {
-	std::string id = "haetsal";             // save key: "core:<id>"
+	std::string id = "haetsal";             // save key: "heonilha:<id>"
 	float dayLength = 720.f;                // real seconds per in-game day
 	float startHour = 8.f;
 	std::vector<RoutineDef> routines;
