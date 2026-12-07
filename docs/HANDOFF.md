@@ -1,4 +1,4 @@
-# 작업 인계서 (2026-12-01 갱신)
+# 작업 인계서 (2026-12-07 갱신)
 
 다른 AI 어시스턴트(또는 사람)가 이 저장소를 이어받을 때 처음 읽는 문서입니다.
 더 자세한 기획은 `docs/world_design.md`, 화면 확인 방법은 `docs/level1_progress.md`에 있습니다.
@@ -14,7 +14,8 @@
 
 | 약속 | 내용 |
 |---|---|
-| 빌드·실행은 사용자가 직접 | 코드를 고친 뒤 직접 빌드하거나 게임을 실행하지 말고, **확인 방법(명령과 볼 것)을 정리해 넘기기**. 컴파일 에러는 사용자가 알려 줌 |
+| 빌드·테스트는 직접 | 2026-12-02부터 사용자는 **AI가 직접 빌드하고 확인하기를 원함**. `python Tools/smoke_test.py`, `--shot` 스크린샷을 직접 보고 판단 |
+| 브랜치 | 개발은 `main`. 제출본은 `Release`(여기서는 개발하지 않음, 마감 때 main을 fast-forward). `Release`라는 폴더도 있으니 git에서는 `refs/heads/Release`로 지정 |
 | 커밋은 알아서 | 일반적인 변경은 묻지 않고 커밋해도 됨. force-push, rebase 같은 히스토리 재작성은 먼저 물어보기 |
 | 싱글플레이 유지 | 실제 네트워크(소켓 클라-서버)를 기본으로 제안하지 않기. 서버 포트폴리오 가치는 "렌더링과 분리된 틱 기반 시뮬레이션 코어", "직렬화 가능한 상태"로 보여 주기 |
 | 시각 품질 | "진짜 2D 에셋 게임"처럼 보여야 함. 사각형·도형 위주의 프로그래머 아트는 반려됨 |
@@ -24,8 +25,10 @@
 
 ## 3. 빌드와 실행
 
-- `SimpleGame.sln`을 Visual Studio로 열어 x64 Debug 빌드. 실행 작업 폴더는 `SimpleGame/`.
-- 첫 실행 때 `Tools/asset_gen/build.py`(Python + Pillow)가 아틀라스를 만듭니다. 스크립트의 해시가 바뀌면 다시 만듭니다.
+- `SimpleGame.sln`(Visual Studio 2026, v145)을 x64로 빌드. 실행 작업 폴더는 `SimpleGame/`.
+  명령줄: `MSBuild.exe SimpleGame.sln -p:Configuration=Release -p:Platform=x64 -m`
+- 아틀라스·초상화는 커밋되어 있어 Python 없이도 실행됩니다. 런타임 DLL은 `SimpleGame/Dependencies/x64/`에서 빌드 후 복사됩니다.
+- **전체 확인 한 번에**: `python Tools/smoke_test.py [--config Release]` → 빌드, `--mapcheck 3`, `--savecheck`, 장면 16개 스크린샷(`tests/out/`), 테이프 7개.
 - 스크린샷 확인: `SimpleGame.exe --shot out.png --scene N --frames F` (N=10은 타이틀, 나머지는 월드 장면. 표는 `docs/level1_progress.md`).
 - 맵 검증: `SimpleGame.exe --mapcheck 5` → `5 / 5 maps fully reachable`가 나와야 정상.
 - 모니터: `Tools/monitor/run_monitor.bat` → http://127.0.0.1:8080 . 게임 없이 볼 때는 `python fake_world.py --open-world`.
@@ -47,6 +50,8 @@
 | `WorldHud.cpp` | HUD, 이름표, 말풍선(가까우면 소문 전문을 엿듣기), 마을 분위기 패널, 미니맵, 메뉴 |
 | `WorldSave.cpp` | 월드 블록(JSON): 주민 생사·기억, 소문·판본·믿음, 부탁, 시계, 방문 마을, 상자, 플레이어 위치 + 형식 1 변환 + 상태 해시 |
 | `WorldLife.cpp`, `Assets/data/schedule.txt`, `quests.txt` | 낮/밤 시계, 직업별 일과·수면, 밤 조명, 마을별 특별 NPC 배치, 소문과 엮인 부탁(퀘스트) |
+| `WorldGate.*`, `Assets/data/worlds.txt` | 광장 정류장: 다른 학생의 월드 목록, 저장 후 그 exe 실행(`--from`), `docs/INTEGRATION.md` |
+| `Tools/smoke_test.py`, `make_tape.py`, `replay_check.py` | 한 번에 검사, 스크립트 테이프 생성·봉인, 테이프 회귀 검사 |
 | `Replay.*` | 입력 녹화/재생(`--record`/`--replay`)과 5초마다 상태 해시 비교 |
 | `Json.*` | 저장용 작은 JSON 파서/출력기 |
 | `Rumor.*`, `Assets/data/rumors.txt` | **소문 시스템(렌더링과 분리된 순수 시뮬레이션)**: 목격 → 수다 → 왜곡(부풀림/엉뚱한 사람 지목) → 행상 전파 → 식음, 마을 분위기 계산 |
@@ -60,6 +65,11 @@
 나무·풀·소품 등 일부는 아직 Python 2D 생성기(`Tools/asset_gen/props.py` 등) 그림입니다.
 
 ## 5. 현재 상태
+
+**2026-12-07 기준**: Debug·Release 빌드, 맵 검사, 세이브 변환, 장면 스크린샷, 테이프 7개 모두 통과(AI가 직접 실행하고 화면 확인).
+Release 성능: 한 프레임(업데이트+그리기) 약 0.8 ms, 로딩 약 2초. Debug는 3~5 ms.
+
+아래는 이전 기록입니다.
 
 - 빌드 성공은 사용자가 확인(2026-11-03). **마지막 세 커밋(월드 저장 `27e646f`, 3D 초상화 `a2fce00`, 초상화 연결 `b3e2892`)은 아직 빌드·게임 확인 전**입니다.
 - 게임 안에서 아직 눈으로 확인하지 않은 것:
@@ -103,10 +113,16 @@ A·B는 Gemini가, C·D는 Claude가 2026-12-01에 마쳤습니다(아래). **C�
     주민마다 6개 슬롯으로 엇갈려서 한 프레임에 판단이 몰리지 않음(`WorldNpc.cpp` `NPC_THINK`).
 17. 완료: **리플레이 회귀 검사** — `python Tools/replay_check.py`가 `tests/replays/*.rep`를 모두 재생해 PASS/FAIL. 테이프는 아직 없음(녹화 방법은 `tests/replays/README.md`).
 
-### F. 다음 후보
-18. 회귀용 테이프 3~4개 녹화해서 커밋(위 README의 추천 구성).
-19. 대화창 안에서 부탁 보상 아이콘 보여 주기(지금은 선택지 글자 "보수 N G"만).
-20. 몬스터·봇 상태 저장, 시신 대기 목록 저장(아래 한계).
+### F. 마감 준비 (2026-12-05 ~ 12-07) — 완료
+18. 자동 스모크 테스트 `Tools/smoke_test.py`, 스크립트 테이프 생성기 `Tools/make_tape.py`(첫 재생이 해시를 "봉인"), 테이프 7개.
+19. 세이브 형식 3: 네임스페이스 `core` → `heonilha`(80명 통합 시 충돌 방지), 형식 2 자동 변환, `--savecheck`.
+20. 광장 정류장(버스 표지판): `Assets/data/worlds.txt`의 다른 월드로 이동, `--from` 도착 처리. `docs/INTEGRATION.md`.
+21. 밤 연출 강화(그리기만, 게임 규칙 그대로), 루트 `README.md`와 스크린샷(`docs/images/`).
+
+### G. 다음 후보
+22. 교수님이 통합 방식을 정하면 `worlds.txt`와 `WorldGate`를 그 방식에 맞추기.
+23. 대화창 안에서 부탁 보상 아이콘 보여 주기(지금은 선택지 글자 "보수 N G"만).
+24. 몬스터·봇 상태 저장, 시신 대기 목록 저장(아래 한계).
 
 #### 확인할 것 (C·D)
 - 빌드, `--scene 14`(밤의 햇살마을: 어두운 화면·가로등·주민 대부분 집 안), `--scene 15`(촌장의 부탁 제안), `--scene 16`(부탁 창).
