@@ -1,5 +1,6 @@
 #pragma once
 
+#include "WorldGate.h"
 #include <cstdint>
 #include <map>
 #include <random>
@@ -55,7 +56,7 @@ private:
 	static constexpr float TALK_RANGE = 1.8f;
 
 	enum class MState { Idle, Wander, Chase, Windup, Attack, Recover, Stunned, Return, Dying, Dead };
-	enum class Overlay { None, Stats, Pause, Result, Shop, Quests };
+	enum class Overlay { None, Stats, Pause, Result, Shop, Quests, Worlds };
 	enum class ActorKind { Player, Bot, Npc };
 
 	struct MonsterFrames
@@ -399,6 +400,9 @@ private:
 	void Burst(float x, float y, float z, int count, const Color& color, float speed, float size);
 	void AddText(const std::wstring& text, float x, float y, float z, const Color& color, int style);
 	int NearestChest() const;
+	bool NearBusStop() const;
+	bool PreferBusStop(int npc) const;
+	void BeforeQuit() override;
 
 	// ---- windows (WorldHud.cpp)
 	struct ShopRow
@@ -437,6 +441,7 @@ private:
 	void DrawBanner();
 	void DrawStatWindow();
 	void DrawQuestLog();   // WorldHud.cpp: the favours in hand (L)
+	void DrawWorldGate();  // WorldHud.cpp: the bus stop's list of worlds
 	void DrawPauseMenu();
 	void DrawResult();
 	void DrawDeath();
@@ -466,6 +471,8 @@ private:
 	std::vector<Effect> m_Effects;
 	std::vector<Spark> m_Sparks;
 	std::vector<Chest> m_Chests;
+	std::vector<WorldEntry> m_Worlds;   // Assets/data/worlds.txt, this world first
+	int m_LaunchWorld = -1;             // chosen at the bus stop: started by BeforeQuit
 	std::vector<Corpse> m_Corpses;
 	Ui::ToastList m_Toasts;
 

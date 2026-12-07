@@ -190,6 +190,7 @@
     <ClInclude Include="Ui.h" />
     <ClInclude Include="World.h" />
     <ClInclude Include="WorldData.h" />
+    <ClInclude Include="WorldGate.h" />
     <ClInclude Include="WorldScene.h" />
     <ClInclude Include="WorldView.h" />
   </ItemGroup>
@@ -214,6 +215,7 @@
     <ClCompile Include="Ui.cpp" />
     <ClCompile Include="World.cpp" />
     <ClCompile Include="WorldData.cpp" />
+    <ClCompile Include="WorldGate.cpp" />
     <ClCompile Include="WorldGen.cpp" />
     <ClCompile Include="WorldHud.cpp" />
     <ClCompile Include="WorldLife.cpp" />

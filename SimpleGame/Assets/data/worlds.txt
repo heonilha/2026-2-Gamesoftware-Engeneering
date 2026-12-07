@@ -1,0 +1,10 @@
+# 햇살마을 정류장(광장 옆 버스 표지판)에서 갈 수 있는 월드 목록.
+# 한 줄에 하나:  id | 이름 | 만든 사람 | 실행 파일 | 설명 | 작업 폴더(선택)
+#   id        세이브 키와 같은 네임스페이스 ID (작성자:월드)
+#   실행 파일 SimpleGame 폴더 기준 경로. 비워 두거나 파일이 없으면 "아직 연결 안 됨"으로 표시됩니다.
+#   작업 폴더 그 게임이 리소스를 찾는 폴더(SimpleGame 폴더 기준). 비우면 exe가 있는 폴더.
+# 고른 월드의 exe는 --from heonilha:haetsal --save <save.json 절대 경로> 로 실행되고, 이 게임은 저장 후 닫힙니다.
+# 자세한 내용: docs/INTEGRATION.md
+
+heonilha:haetsal | 햇살마을 | heonilha | | 다섯 마을, 주민 100명, 소문이 퍼지는 시골 마을
+example:sample | (예시) 다른 학생의 월드 | - | ../../other_world/Game.exe | 통합되면 이 줄처럼 추가합니다

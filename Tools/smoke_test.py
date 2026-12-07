@@ -21,7 +21,7 @@ MSBUILD = r"C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Curren
 # debug scene -> what it shows (Game::SetupDebug)
 SCENES = {0: "new game", 1: "hub plaza", 2: "dialogue", 3: "village", 5: "overhearing", 6: "road combat",
           7: "PK", 8: "king slime", 9: "stats", 10: "title", 13: "after a murder", 14: "night",
-          15: "quest offer", 16: "quest log"}
+          15: "quest offer", 16: "quest log", 17: "bus stop", 18: "world gate"}
 
 
 def run(cmd, cwd=ROOT, timeout=600):

@@ -73,6 +73,8 @@ struct OverworldLayout
 	std::vector<RoadLayout> roads;
 	std::vector<Vec2> chests;
 	std::vector<int> chestObjects;                  // indices into World::Objects()
+	Vec2 busStop;                                   // the hub's bus stop: the gate to other worlds (WorldGate.h)
+	bool hasBusStop = false;
 	std::vector<MonsterSpawn> monsters;             // initial population
 	std::vector<std::pair<std::string, std::vector<Vec2>>> spawnPools;   // per monster type: respawn spots
 	int bridges = 0;

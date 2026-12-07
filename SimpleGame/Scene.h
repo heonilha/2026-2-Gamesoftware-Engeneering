@@ -30,6 +30,9 @@ public:
 	// parts so a mismatch can say what drifted. Must not depend on rendering or wall-clock time.
 	virtual uint64_t StateHash(std::vector<std::pair<std::string, uint64_t>>* parts) const { (void)parts; return 0; }
 
+	// the game is closing (after the last save): a world change starts the other exe here
+	virtual void BeforeQuit() {}
+
 	SceneId TakeRequest()
 	{
 		const SceneId r = m_Request;

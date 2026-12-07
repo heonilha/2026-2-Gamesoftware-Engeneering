@@ -684,6 +684,20 @@ void World::BuildOverworld(Renderer* renderer, const Atlas& atlas, const WorldDe
 	{
 		const VillageLayout& h = out.villages[0];
 		out.start = h.hall.x != 0.f ? Vec2{ h.hall.x - 1.2f, h.hall.y + 1.5f } : Vec2{ h.center.x + 1.f, h.center.y + 3.f };
+		// the bus stop to the other students' worlds: a free spot a few steps from the start
+		static const float OFFS[][2] = { { 3.2f, 1.2f }, { -3.4f, 1.4f }, { 3.6f, 3.2f }, { -3.6f, 3.4f }, { 1.2f, 4.2f }, { 4.6f, -0.4f } };
+		for (const auto& o : OFFS)
+		{
+			const float bx = out.start.x + o[0], by = out.start.y + o[1];
+			if (!areaFree(bx - 0.5f, by - 0.5f, bx + 0.5f, by + 0.5f))
+				continue;
+			if (prop("bus_sign", bx, by, Shape::Circle, 0.18f, 0.f, false) >= 0)
+			{
+				out.busStop = { bx, by };
+				out.hasBusStop = true;
+			}
+			break;
+		}
 	}
 
 	// ---- 4. wilderness blockers -----------------------------------------------

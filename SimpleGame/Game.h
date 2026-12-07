@@ -25,6 +25,7 @@ public:
 	bool WantsQuit() const { return m_Quit; }
 	void OnWindowClose();   // saves the character if the window is closed while hunting
 	void SetInputEnabled(bool enabled) { m_Ctx.input.SetEnabled(enabled); }
+	void SetArrivedFrom(const std::string& worldId) { m_Ctx.arrivedFrom = worldId; }
 	// Scripted scene for --shot captures: 10 title, any other number a moment in the world (WorldScene::SetupDebug).
 	void SetDebugScene(int scene, uint32_t seed, bool hasSeed);
 	void RequestScreenshot(const std::string& path) { m_ScreenshotPath = path; }

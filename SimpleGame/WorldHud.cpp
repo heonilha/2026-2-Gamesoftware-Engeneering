@@ -152,6 +152,32 @@ void WorldScene::UpdateOverlay(float dt)
 		}
 	};
 
+	if (m_Overlay == Overlay::Worlds)
+	{
+		if (in.Pressed(Input::Cancel))
+		{
+			m_Overlay = Overlay::None;
+			return;
+		}
+		const int n = (int)m_Worlds.size();
+		moveRow(n + 1);   // the last row closes the list
+		if (in.Pressed(Input::Confirm))
+		{
+			if (m_MenuRow >= n || m_Worlds[m_MenuRow].here)
+				m_Overlay = Overlay::None;
+			else if (!m_Worlds[m_MenuRow].available)
+				m_Toasts.Push(m_Worlds[m_MenuRow].name + L" - 아직 연결되지 않은 월드입니다", Color::Rgb(255, 190, 120));
+			else
+			{
+				m_LaunchWorld = m_MenuRow;   // saved, then started when the game closes (BeforeQuit)
+				m_Request = SceneId::Quit;
+				m_Overlay = Overlay::None;
+			}
+		}
+		m_RowAnim += dt;
+		return;
+	}
+
 	if (m_Overlay == Overlay::Quests)
 	{
 		if (in.Pressed(Input::Quests) || in.Pressed(Input::Cancel) || click)
@@ -445,6 +471,8 @@ void WorldScene::DrawWorldUi()
 		const int npc = c < 0 ? NearestTalkable() : -1;
 		if (c >= 0)
 			prompt(m_Chests[c].x, m_Chests[c].y, L"보물상자 열기");
+		else if (PreferBusStop(npc))
+			prompt(m_Layout.busStop.x, m_Layout.busStop.y, L"정류장 - 다른 월드로");
 		else if (npc >= 0)
 			prompt(m_Actors[npc].x, m_Actors[npc].y, L"대화하기");
 	}
@@ -546,6 +574,8 @@ void WorldScene::DrawHud()
 		DrawShopWindow();
 	else if (m_Overlay == Overlay::Quests)
 		DrawQuestLog();
+	else if (m_Overlay == Overlay::Worlds)
+		DrawWorldGate();
 }
 
 void WorldScene::DrawPlayerPanel()
@@ -1742,4 +1772,62 @@ void WorldScene::DrawQuestLog()
 		foot += (foot.empty() ? L"" : L"   ") + std::wstring(L"지금 받을 수 있는 부탁 ") + std::to_wstring(available) + L"개";
 	if (!foot.empty())
 		m_Ctx.small.Draw(foot, x0, y + h - 44.f, Fade(Color(0.75f, 0.75f, 0.8f), in));
+}
+
+void WorldScene::DrawWorldGate()
+{
+	Renderer* r = m_R;
+	const float W = (float)r->Width(), H = (float)r->Height();
+	const float in = EaseOut(m_OverlayT / 0.25f);
+	Dim(r, 0.55f * in);
+	const int n = (int)m_Worlds.size();
+	const float rowH = 78.f;
+	const float w = std::min(760.f, W - 60.f), h = std::min(H - 60.f, 150.f + n * (rowH + 10.f) + 70.f);
+	const float x = std::floor((W - w) * 0.5f), y = std::floor((H - h) * 0.5f + (1.f - in) * 16.f);
+	r->DrawPanel(x, y, w, h, WindowPanel(), in);
+
+	const float x0 = x + 34.f;
+	m_Ctx.title.Draw(L"햇살마을 정류장", x0, y + 18.f, Fade(INK, in));
+	const std::wstring sub = L"다른 사람이 만든 월드로 가는 버스";
+	m_Ctx.small.Draw(sub, x0 + m_Ctx.title.Measure(L"햇살마을 정류장") + 18.f, y + 34.f, Fade(Color(0.75f, 0.75f, 0.8f), in));
+	r->DrawRect(x + 24.f, y + 80.f, w - 48.f, 1.f, Color(1.f, 0.9f, 0.7f, 0.18f * in));
+
+	PanelStyle card;
+	card.radius = 14.f;
+	card.shadowSize = 3.f;
+	float ry = y + 98.f;
+	for (int i = 0; i < n; ++i, ry += rowH + 10.f)
+	{
+		const WorldEntry& e = m_Worlds[i];
+		const bool sel = m_MenuRow == i;
+		card.fillTop = sel ? Color::Rgb(255, 236, 190) : Color::Rgb(58, 62, 84);
+		card.fillBottom = sel ? Color::Rgb(236, 196, 120) : Color::Rgb(40, 44, 62);
+		card.border = sel ? Color::Rgb(255, 250, 230) : Color(1.f, 1.f, 1.f, 0.12f);
+		card.borderWidth = sel ? 2.f : 1.f;
+		r->DrawPanel(x + 24.f, ry, w - 48.f, rowH, card, in);
+		const Color ink = sel ? Color::Rgb(70, 40, 16) : INK;
+		const Color soft = sel ? Color::Rgb(110, 76, 40) : Color(0.72f, 0.72f, 0.78f);
+		m_Ctx.textBold.Draw(e.name, x + 46.f, ry + 10.f, Fade(ink, in));
+		if (!e.author.empty() && e.author != L"-")
+			m_Ctx.small.Draw(L"by " + e.author, x + 54.f + m_Ctx.textBold.Measure(e.name), ry + 16.f, Fade(soft, in));
+		m_Ctx.small.Draw(e.description, x + 46.f, ry + 46.f, Fade(soft, in));
+		const std::wstring tag = e.here ? L"지금 여기" : e.available ? L"출발 가능" : L"연결 전";
+		const Color tagCol = e.here ? Color::Rgb(120, 200, 140) : e.available ? Color::Rgb(120, 180, 255) : Color::Rgb(170, 160, 150);
+		PanelStyle pill;
+		pill.radius = 12.f;
+		pill.fillTop = tagCol;
+		pill.fillBottom = Color(tagCol.r * 0.8f, tagCol.g * 0.8f, tagCol.b * 0.8f, 1.f);
+		pill.shadowSize = 2.f;
+		const float tw = m_Ctx.smallBold.Measure(tag) + 24.f;
+		r->DrawPanel(x + w - 48.f - tw - 14.f, ry + 24.f, tw, 30.f, pill, in);
+		m_Ctx.smallBold.Draw(tag, x + w - 48.f - tw - 2.f, TextTop(m_Ctx.smallBold, ry + 24.f, 30.f), Fade(Color::Rgb(30, 30, 36), in));
+	}
+	float bx, by, bw, bh;
+	bw = 240.f;
+	bh = 48.f;
+	bx = std::floor(W * 0.5f - bw * 0.5f);
+	by = y + h - 66.f;
+	Button(m_Ctx, L"닫기", bx, by, bw, bh, m_MenuRow == n, in);
+	const std::wstring note = L"월드 목록: Assets/data/worlds.txt";
+	m_Ctx.tiny.Draw(note, x + w - 30.f - m_Ctx.tiny.Measure(note), y + h - 24.f, Fade(Color(0.55f, 0.55f, 0.6f), in));
 }

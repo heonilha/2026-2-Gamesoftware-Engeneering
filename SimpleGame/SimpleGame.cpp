@@ -115,7 +115,7 @@ int main(int argc, char** argv)
 	// --monitor host:port | off, --world <id>: where the live state feed goes (Tools/monitor)
 	std::string monitor = "127.0.0.1:7770";
 	std::string worldId = "haetsal";
-	std::string recordPath, replayPath;
+	std::string recordPath, replayPath, arrivedFrom;
 	for (int i = 1; i < argc; ++i)
 	{
 		if (strcmp(argv[i], "--fast") == 0)
@@ -147,6 +147,12 @@ int main(int argc, char** argv)
 			recordPath = argv[++i];
 		else if (strcmp(argv[i], "--replay") == 0)
 			replayPath = argv[++i];
+		// --from <world id> [--save <path>]: started by another world's gate (WorldGate.h);
+		// the shared save is always our own save/save.json, so --save is only read by other worlds
+		else if (strcmp(argv[i], "--from") == 0)
+			arrivedFrom = argv[++i];
+		else if (strcmp(argv[i], "--save") == 0)
+			++i;
 	}
 
 	glutInit(&argc, argv);
@@ -199,6 +205,7 @@ int main(int argc, char** argv)
 	}
 
 	g_Game = new Game(g_Renderer);
+	g_Game->SetArrivedFrom(arrivedFrom);
 	if (g_ShotPath.empty() && monitor != "off")
 	{
 		const size_t colon = monitor.rfind(':');

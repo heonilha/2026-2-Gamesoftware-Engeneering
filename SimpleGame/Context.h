@@ -32,6 +32,7 @@ struct GameContext
 	World world;
 	OverworldLayout layout;
 	bool worldReady = false;
+	std::string arrivedFrom;   // --from <world id>: came here from another student's world (WorldGate.h)
 
 	PlayerProgress player;
 	MonitorClient monitor;   // live state feed to the local monitoring server

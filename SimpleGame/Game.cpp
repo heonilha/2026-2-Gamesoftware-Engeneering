@@ -247,6 +247,7 @@ void Game::Update(float dt)
 			SaveProgress();   // leaving the field or village
 			if (m_Pending == SceneId::Quit)
 			{
+				m_Scene->BeforeQuit();
 				m_Quit = true;
 				return;
 			}

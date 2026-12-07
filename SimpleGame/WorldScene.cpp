@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "WorldScene.h"
+#include "TextUtil.h"
 
 #include <algorithm>
 #include <cmath>
@@ -102,6 +103,16 @@ WorldScene::WorldScene(GameContext& ctx, bool newGame)
 	{
 		m_Chests.push_back({ m_Layout.chestObjects[i], m_Layout.chests[i].x, m_Layout.chests[i].y, false });
 		m_World.SetObjectSprite(m_Layout.chestObjects[i], m_ChestClosed);   // the world outlives scenes
+	}
+	m_Worlds = WorldGate::Load("./Assets/data/worlds.txt", WorldKey());
+	if (!ctx.arrivedFrom.empty())
+	{
+		std::wstring from = TextUtil::Utf8ToWide(ctx.arrivedFrom);
+		for (const WorldEntry& w : m_Worlds)
+			if (w.id == ctx.arrivedFrom)
+				from = w.name;
+		m_Toasts.Push(from + L"에서 버스를 타고 햇살마을에 도착했습니다", Color::Rgb(130, 190, 255));
+		ctx.arrivedFrom.clear();
 	}
 	m_Visited.assign(m_Def.villages.size(), 0);
 	m_Quests.assign(m_Def.quests.size(), QuestState());
@@ -1543,8 +1554,40 @@ void WorldScene::TryInteract()
 		return;
 	}
 	const int npc = NearestTalkable();
-	if (npc >= 0)
+	if (npc >= 0 && !PreferBusStop(npc))
+	{
 		TalkTo(npc);
+		return;
+	}
+	if (NearBusStop())
+	{
+		m_Overlay = Overlay::Worlds;
+		m_OverlayT = 0.f;
+		m_MenuRow = 0;
+	}
+}
+
+bool WorldScene::NearBusStop() const
+{
+	return m_Layout.hasBusStop && Len(m_Layout.busStop.x - Me().x, m_Layout.busStop.y - Me().y) < INTERACT_RANGE;
+}
+
+// villagers like to stand around the stop: the closer of the two gets the SPACE key
+bool WorldScene::PreferBusStop(int npc) const
+{
+	if (!NearBusStop())
+		return false;
+	if (npc < 0)
+		return true;
+	const float dStop = Len(m_Layout.busStop.x - Me().x, m_Layout.busStop.y - Me().y);
+	const float dNpc = Len(m_Actors[npc].x - Me().x, m_Actors[npc].y - Me().y);
+	return dStop < dNpc;
+}
+
+void WorldScene::BeforeQuit()
+{
+	if (m_LaunchWorld >= 0 && m_LaunchWorld < (int)m_Worlds.size())
+		WorldGate::Launch(m_Worlds[m_LaunchWorld], WorldKey());
 }
 
 // ---------------------------------------------------------------------------
@@ -2226,6 +2269,20 @@ void WorldScene::SetupDebug(int scene)
 		m_OverlayT = 1.f;
 		break;
 	}
+	case 17: // beside the bus stop (the prompt), 18: its list of worlds open
+	case 18:
+		if (m_Layout.hasBusStop)
+		{
+			p.x = m_Layout.busStop.x - 0.5f;
+			p.y = m_Layout.busStop.y + 0.45f;
+		}
+		if (scene == 18)
+		{
+			m_Overlay = Overlay::Worlds;
+			m_OverlayT = 1.f;
+			m_MenuRow = std::min(1, (int)m_Worlds.size() - 1);
+		}
+		break;
 	default: // new game in front of the hub's hall
 		m_BannerVillage = 0;
 		m_BannerT = 1.f;
