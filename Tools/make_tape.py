@@ -50,6 +50,28 @@ SCRIPTS = {
     # stand still and let the villages live: schedules, gossip spreading, monsters - a long idle run
     "idle_world": (1, [(1.0, "-"), (0.1, "cancel"), (1.0, "-"), (0.1, "cancel"),   # pause menu open / close
                        (150.0, "-")]),
+    # the village head's favour: accept it, read the rest, check the quest log, walk off
+    "quest_accept": (15, [
+        (0.6, "-"), (0.1, "confirm"), (0.5, "-"), (0.1, "confirm"),   # accept, close the thanks
+        (1.2, "-"), (0.1, "cancel"), (0.8, "-"),   # a neighbour comes over to greet the newcomer: wave her off
+        (0.1, "quests"), (1.5, "-"), (0.1, "quests"), (0.5, "-"),
+        (2.0, "down"), (2.0, "right"), (6.0, "-"),
+    ]),
+    # the elite king slime: trade blows, drink potions, back off and come again
+    "king_fight": (8, [
+        (0.5, "-"), (0.6, "up"),
+        *[(0.12, "attack"), (0.3, "-")] * 12,
+        (0.1, "potion"), (0.4, "-"), (1.0, "down"),
+        (0.8, "up"), *[(0.12, "attack"), (0.3, "-")] * 12,
+        (0.1, "potion"), (8.0, "-"),
+    ]),
+    # night in the hub: sleeping villagers, guards, lamps; then a walk out toward the fields
+    "night_walk": (14, [(20.0, "-"), (4.0, "right"), (4.0, "down"), (3.0, "left"), (30.0, "-")]),
+    # PK duel: fight back against the red-named player killer
+    "pk_duel": (7, [
+        (0.4, "-"), *[(0.12, "attack"), (0.3, "-")] * 15,
+        (0.1, "potion"), (0.4, "-"), *[(0.12, "attack"), (0.3, "-")] * 10, (8.0, "-"),
+    ]),
 }
 
 

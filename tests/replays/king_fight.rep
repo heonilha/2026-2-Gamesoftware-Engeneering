@@ -1,0 +1,66 @@
+haetsal-replay 1
+seed 20261021
+data 87fc9106517d3939
+scene 8
+f 0 0 -1 -1 0
+f 30 1 -1 -1 0
+f 66 40 -1 -1 0
+f 73 0 -1 -1 0
+f 91 40 -1 -1 0
+f 98 0 -1 -1 0
+f 116 40 -1 -1 0
+f 123 0 -1 -1 0
+f 141 40 -1 -1 0
+f 148 0 -1 -1 0
+f 166 40 -1 -1 0
+f 173 0 -1 -1 0
+f 191 40 -1 -1 0
+f 198 0 -1 -1 0
+f 216 40 -1 -1 0
+f 223 0 -1 -1 0
+f 241 40 -1 -1 0
+f 248 0 -1 -1 0
+f 266 40 -1 -1 0
+f 273 0 -1 -1 0
+f 291 40 -1 -1 0
+f 298 0 -1 -1 0
+f 316 40 -1 -1 0
+f 323 0 -1 -1 0
+f 341 40 -1 -1 0
+f 348 0 -1 -1 0
+f 366 80 -1 -1 0
+f 372 0 -1 -1 0
+f 396 2 -1 -1 0
+f 456 1 -1 -1 0
+f 504 40 -1 -1 0
+f 511 0 -1 -1 0
+f 529 40 -1 -1 0
+f 536 0 -1 -1 0
+f 554 40 -1 -1 0
+f 561 0 -1 -1 0
+f 579 40 -1 -1 0
+f 586 0 -1 -1 0
+f 604 40 -1 -1 0
+f 611 0 -1 -1 0
+f 629 40 -1 -1 0
+f 636 0 -1 -1 0
+f 654 40 -1 -1 0
+f 661 0 -1 -1 0
+f 679 40 -1 -1 0
+f 686 0 -1 -1 0
+f 704 40 -1 -1 0
+f 711 0 -1 -1 0
+f 729 40 -1 -1 0
+f 736 0 -1 -1 0
+f 754 40 -1 -1 0
+f 761 0 -1 -1 0
+f 779 40 -1 -1 0
+f 786 0 -1 -1 0
+f 804 80 -1 -1 0
+f 810 0 -1 -1 0
+h 300 4750b9077290a8f3 actors=640a9182570ed232 npcs=2ac389f53a2ba20d monsters=46ea749b0e32844a rumors=47fe0d7eaf8e51e3 progress=728cc2be0c4d1dd1
+h 600 7604dc7a22560d61 actors=1317bcf8b029a9d8 npcs=51c8ef418860ec76 monsters=4a271c31e530aa14 rumors=47fe0d7eaf8e51e3 progress=33a1f397680e07b6
+h 900 75f12983a94f1460 actors=8fd6d422c445e22a npcs=ca42935b08eba909 monsters=156e41ad4542f927 rumors=47fe0d7eaf8e51e3 progress=0e74b407a047a398
+h 1200 51c3cda8facd5888 actors=2b72492da15c7092 npcs=9e6055162a9b92e6 monsters=a57e711d5d41e407 rumors=47fe0d7eaf8e51e3 progress=a91a6a3ddfa82350
+h 1290 ec66b3d4c454250d actors=e3499c9761233b8b npcs=0a7c70300eee9dde monsters=da3f72abd17e6b31 rumors=47fe0d7eaf8e51e3 progress=5abd50c1d4a3ce6f
+end 1290
