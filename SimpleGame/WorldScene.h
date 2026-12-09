@@ -148,7 +148,7 @@ private:
 	};
 
 	enum class NpcRole { Farmer, Fisher, Merchant, Woodcutter, Elder, Kid, Guard, Youth, Carrier, Special };
-	enum class NpcTask { Idle, Walk, Chat, Talk, Flee, Defend, Travel, Sleep };
+	enum class NpcTask { Idle, Walk, Chat, Talk, Flee, Defend, Travel, Sleep, Hunt };
 	enum QuestStage { QUEST_NONE, QUEST_ACTIVE, QUEST_READY, QUEST_DONE };
 
 	struct QuestState
@@ -202,6 +202,12 @@ private:
 		int lastAttacker = -1;
 		float assaultCd = 0.f;
 		int askedRumor = -1;               // last rumor about the player they asked the player about
+		// hunting (WorldHunt.cpp): guards, young people and woodcutters go out for monsters and grow
+		float huntT = 0.f;                 // time left on this outing
+		float huntCd = 0.f;                // rest before the next outing
+		float huntRumorCd = 0.f;
+		int huntKills = 0;                 // monsters this villager has killed (this generation)
+		bool surpassed = false;            // has already outgrown the player once (news told)
 		// relationship with the player (special NPCs)
 		int affinity = 0;
 		bool greeted = false;
@@ -361,6 +367,18 @@ private:
 	void OnDialogueShow(const DialogueNode& node);
 	void OnDialogueChoose(const DialogueChoice& c);
 	void UpdateVillageVisit(float dt);
+
+	// ---- village hunters (WorldHunt.cpp)
+	bool IsHunter(const Npc& n) const;
+	bool WantsHunt(const Npc& n, const Actor& a) const;
+	bool StartHunt(Npc& n, Actor& a, float budget, int target);
+	void RecruitHunters(const Npc& leader, float budget, int target);
+	void EndHunt(Npc& n, Actor& a, bool wounded);
+	void UpdateHunt(Npc& n, Actor& a, float dt, bool think);
+	bool HuntDefend(Npc& n, Actor& a);       // a hunter bitten by a monster fights back
+	void OnNpcKill(int killer, const Monster& m);
+	void NpcGainExp(Actor& a, int amount);
+	void NpcSpendPoints(Actor& a);
 	Color RoleColor(NpcRole role) const;
 	std::wstring RoleLabel(NpcRole role) const;
 
@@ -536,6 +554,7 @@ private:
 	bool m_HintLevelUp = false;
 	std::map<std::string, int> m_Kills;
 	int m_NpcKills = 0;
+	float m_SurpassToastT = -100.f;    // scene time of the last "a villager outgrew you" toast
 	int m_GoldEarned = 0;
 	int m_ItemsEarned = 0;
 	int m_ChestsOpened = 0;

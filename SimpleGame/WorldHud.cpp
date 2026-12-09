@@ -909,11 +909,16 @@ void WorldScene::DrawActorTags()
 				continue;
 			const float alpha = Clamp01((7.5f - d) / 2.f) * (n.bubbleT > 0.f ? 0.f : 1.f);
 			const SpeakerInfo* sp = n.special ? FindSpeaker(n.id) : nullptr;
-			const Color base = sp ? Lighten(sp->plate, 0.45f) : Lighten(RoleColor(n.role), 0.55f);
+			// hunters wear their level; one who has outgrown the player shows it in orange
+			const bool ranked = IsHunter(n) || a.prog.level > 1;
+			const bool stronger = ranked && a.prog.level > m_P.level;
+			const Color base = stronger ? Color::Rgb(255, 176, 92)
+				: sp ? Lighten(sp->plate, 0.45f) : Lighten(RoleColor(n.role), 0.55f);
+			const std::wstring label = ranked ? L"Lv." + std::to_wstring(a.prog.level) + L" " + a.name : a.name;
 			if (alpha > 0.f)
 			{
-				const float tw = tiny.Measure(a.name);
-				TextOutlined(tiny, a.name, std::floor(sx - tw * 0.5f), std::floor(top - 22.f), Fade(base, alpha),
+				const float tw = tiny.Measure(label);
+				TextOutlined(tiny, label, std::floor(sx - tw * 0.5f), std::floor(top - 22.f), Fade(base, alpha),
 					Fade(Color(0.08f, 0.06f, 0.1f), 0.9f * alpha), 1.5f);
 				if (sword && me.pkMode && CanAttack(me, a))
 				{
@@ -925,7 +930,7 @@ void WorldScene::DrawActorTags()
 			if (fighting || a.prog.hp < maxHp)
 			{
 				const float w = 48.f;
-				const bool guard = n.role == NpcRole::Guard;
+				const bool guard = IsHunter(n);
 				Bar(m_R, std::floor(sx - w * 0.5f), std::floor(top), w, 6.f, a.prog.hp / maxHp,
 					guard ? Color::Rgb(120, 150, 230) : Color::Rgb(240, 200, 120), guard ? Color::Rgb(60, 80, 160) : Color::Rgb(190, 130, 60),
 					1.f, a.hpTrail);

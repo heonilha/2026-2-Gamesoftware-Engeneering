@@ -22,7 +22,8 @@
 //     "player_pos": [x, y], "visited": [0/1 per village], "chests": [opened chest indices],
 //     "quests": {"<quest id>": {"state": "active|ready|done", "progress": n}},
 //     "npcs": [{"id", "generation", "alive", "respawn", "look", "role", "female", "x", "y",
-//               "affinity", "greeted", "tone", "bark", "asked_rumor", "name", "memories": [..]}],
+//               "affinity", "greeted", "tone", "bark", "asked_rumor", "name", "memories": [..],
+//               "level", "exp", "attr": [str, dex, vit, luk], "hunt_kills", "surpassed"}],
 //     "rumors": RumorSystem::SaveJson, "player_rumors": [rumor ids] }
 // Villager entries are by position (their index in the world). Before format 2 this lived in
 // save/world.txt as tab separated lines; MigrateLegacyWorld turns such a file into a block once.
@@ -268,6 +269,15 @@ Json WorldScene::SaveWorld() const
 		o.Set("tone", n.tone);
 		o.Set("bark", n.barkIndex);
 		o.Set("asked_rumor", n.askedRumor);
+		// what hunting made of them (WorldHunt.cpp)
+		o.Set("level", a.prog.level);
+		o.Set("exp", a.prog.exp);
+		Json attr = Json::MakeArray();
+		for (int k = 0; k < ATTR_COUNT; ++k)
+			attr.Push(a.prog.attr[k]);
+		o.Set("attr", std::move(attr));
+		o.Set("hunt_kills", n.huntKills);
+		o.Set("surpassed", n.surpassed);
 		o.Set("name", TextUtil::WideToUtf8(a.name));
 		Json mem = Json::MakeArray();
 		for (const std::wstring& m : n.memories)
@@ -384,6 +394,19 @@ bool WorldScene::ApplyWorld(const Json& w)
 		n.tone = o.Get("tone").Str();
 		n.barkIndex = o.Get("bark").Int();
 		n.askedRumor = o.Get("asked_rumor").Int(-1);
+		const Json* attr = o.Find("attr");
+		if (o.Find("level") && attr && attr->Size() == ATTR_COUNT)
+		{
+			// saves before the hunters keep the stats the villager was born with
+			a.prog.level = std::max(1, o.Get("level").Int(1));
+			a.prog.exp = std::max(0, o.Get("exp").Int());
+			for (int k = 0; k < ATTR_COUNT; ++k)
+				a.prog.attr[k] = std::max(0, attr->At(k).Int());
+			a.prog.points = 0;
+			a.prog.hp = (float)a.prog.Stats().maxHp;
+			n.huntKills = o.Get("hunt_kills").Int();
+			n.surpassed = o.Get("surpassed").Bool();
+		}
 		if (const Json* mem = o.Find("memories"))
 		{
 			n.memories.clear();
@@ -464,6 +487,8 @@ uint64_t WorldScene::StateHash(std::vector<std::pair<std::string, uint64_t>>* pa
 		actors.I(a.monTarget);
 		actors.I(a.prog.gold);
 		actors.I(a.prog.karma);
+		actors.I(a.prog.level);
+		actors.I(a.prog.exp);
 	}
 	for (const Npc& n : m_Npcs)
 	{

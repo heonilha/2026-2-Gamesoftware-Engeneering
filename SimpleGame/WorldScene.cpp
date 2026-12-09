@@ -3,6 +3,7 @@
 #include "TextUtil.h"
 
 #include <algorithm>
+#include <fstream>
 #include <cmath>
 
 using namespace Ui;
@@ -799,7 +800,8 @@ void WorldScene::KillMonster(Monster& m, int killer)
 	{
 		if (IsNpc(m_Actors[killer]))
 		{
-			// a guard or villager fought it off: no experience, the loot stays on the ground
+			// a village hunter's kill: the party grows stronger, the loot stays on the ground (WorldHunt.cpp)
+			OnNpcKill(killer, m);
 			SpawnDrops(def.drops, m.x, m.y, 0.f);
 			Burst(m.x, m.y, 20.f, 12, Color::Rgb(255, 190, 110), 4.f, 3.f);
 			return;
@@ -2283,6 +2285,50 @@ void WorldScene::SetupDebug(int scene)
 			m_MenuRow = std::min(1, (int)m_Worlds.size() - 1);
 		}
 		break;
+	case 19: // village hunters: a morning of hunting (8:00 -> ~15:00), then the strongest hunter still out
+	{
+		m_Clock = 8.f / 24.f * m_Def.dayLength;
+		const float step = 1.f / 30.f;
+		for (float t = 0.f; t < 220.f; t += step)
+		{
+			m_Time += step;
+			UpdateClock(step);
+			RebuildMonsterGrid();
+			for (Monster& m : m_Monsters)
+				UpdateMonster(m, step);
+			for (Actor& a : m_Actors)
+				if (!a.local)
+					UpdateActor(a, step);
+			RebuildActorGrid();
+			NpcSocial(step);
+			UpdateRumors(step);
+			m_Drops.clear();
+		}
+		m_Texts.clear();
+		m_Effects.clear();
+		m_Sparks.clear();
+		m_Toasts = Ui::ToastList();
+		int best = -1;
+		std::ofstream report("logs/hunt_report.txt");   // who grew how much (checked by hand)
+		report << "player Lv." << m_P.level << "\n";
+		for (size_t i = 0; i < m_Npcs.size(); ++i)
+		{
+			const Npc& n = m_Npcs[i];
+			const Actor& a = m_Actors[n.actor];
+			if (!IsHunter(n))
+				continue;
+			report << n.id << " Lv." << a.prog.level << " kills " << n.huntKills
+				<< (Alive(a) ? "" : " (dead)") << (n.task == NpcTask::Hunt ? " (hunting)" : "") << "\n";
+			if (Alive(a) && n.task == NpcTask::Hunt && (best < 0 || a.prog.level > m_Actors[m_Npcs[best].actor].prog.level))
+				best = (int)i;
+		}
+		if (best >= 0)
+		{
+			const Actor& a = m_Actors[m_Npcs[best].actor];
+			placeAt(a.x - 2.5f, a.y + 2.5f, Facing::Up);
+		}
+		break;
+	}
 	default: // new game in front of the hub's hall
 		m_BannerVillage = 0;
 		m_BannerT = 1.f;

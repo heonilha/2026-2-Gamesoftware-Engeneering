@@ -42,6 +42,7 @@ namespace
 	const wchar_t* const GIVEN[] = { L"민수", L"지훈", L"서연", L"하늘", L"도윤", L"수아", L"예준", L"지아",
 		L"현우", L"은지", L"태호", L"소율", L"준서", L"다은", L"건우", L"유나", L"시우", L"하린" };
 	const wchar_t* const SCREAMS[] = { L"으악!", L"사람 살려!", L"꺄악!", L"왜 이러세요!" };
+	const wchar_t* const SET_OUT_LINES[] = { L"괴물 좀 잡고 올게요!", L"오늘은 저쪽 들판이다.", L"같이 가자, 사냥이다!", L"마을 근처는 우리가 지킨다." };
 	const wchar_t* const NODS[] = { L"그러게 말이에요.", L"정말요?", L"어머나…", L"에이, 설마.", L"그렇구먼." };
 
 	const char* const FEMALE_LOOKS[] = { "farmer_b", "fisher_c", "merchant_b", "elder_a", "elder_c", "kid_b", "young_a", "young_c", "malsun" };
@@ -88,6 +89,15 @@ void WorldScene::SetupNpcStats(Actor& a, NpcRole role)
 		a.prog.attr[ATTR_DEX] = 6;
 		a.prog.attr[ATTR_VIT] = 10;
 		a.prog.attr[ATTR_LUK] = 3;
+	}
+	else if (role == NpcRole::Youth || role == NpcRole::Woodcutter)
+	{
+		// the ones who go out hunting (WorldHunt.cpp): weaker than a fresh adventurer, but they grow
+		a.prog.level = 1;
+		a.prog.attr[ATTR_STR] = 4;
+		a.prog.attr[ATTR_DEX] = 3;
+		a.prog.attr[ATTR_VIT] = 3;
+		a.prog.attr[ATTR_LUK] = 2;
 	}
 	else
 	{
@@ -651,6 +661,20 @@ void WorldScene::NpcPickTask(Npc& n, Actor& a)
 		}
 	}
 
+	// hunters: by day, now and then, out to the fields around the village (WorldHunt.cpp).
+	// A village living in fear sends them out more often.
+	if (WantsHunt(n, a) && Rand01() < (mood == "fear" || mood == "uneasy" ? 0.6f : 0.35f))
+	{
+		const float budget = 70.f + Rand01() * 70.f;
+		if (StartHunt(n, a, budget, -1))
+		{
+			NpcSay(n, SET_OUT_LINES[(size_t)(Rand01() * 4) % 4], 2.5f, false, false);
+			RecruitHunters(n, budget, a.monTarget);
+			return;
+		}
+		n.huntCd = 20.f;   // nothing worth hunting nearby: look again later
+	}
+
 	// what people of this trade do at this hour (schedule.txt); chatty villages visit more
 	const RoutineDef& rt = m_Def.Routine(RoleKey(n.role));
 	const float* w = rt.weights[Phase()];
@@ -737,6 +761,7 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 	if (n.bubbleT > 0.f)
 		n.bubbleT -= dt;
 	n.fearT = std::max(0.f, n.fearT - dt);
+	n.huntCd = std::max(0.f, n.huntCd - dt);
 	a.swingCd = std::max(0.f, a.swingCd - dt);
 	AdvanceAttack(a, dt);
 	a.moving = false;
@@ -837,7 +862,7 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 	}
 
 	// running for their life
-	if (n.fearT > 0.f && !n.stationary && n.task != NpcTask::Talk)
+	if (n.fearT > 0.f && !n.stationary && n.task != NpcTask::Talk && n.task != NpcTask::Hunt)
 	{
 		const bool entered = n.task != NpcTask::Flee;
 		n.task = NpcTask::Flee;
@@ -876,6 +901,9 @@ void WorldScene::UpdateNpc(Actor& a, float dt)
 
 	switch (n.task)
 	{
+	case NpcTask::Hunt:
+		UpdateHunt(n, a, dt, think);
+		return;
 	case NpcTask::Talk:
 		NpcFace(a, me.x, me.y);
 		return;
@@ -1084,7 +1112,8 @@ void WorldScene::OnNpcHurt(Actor& victim, int attacker)
 	n.lastAttacker = attacker;
 	if (n.task == NpcTask::Chat || n.task == NpcTask::Talk)
 		n.task = NpcTask::Idle;
-	if (n.role != NpcRole::Guard)
+	const bool fighting = attacker < 0 && (n.task == NpcTask::Hunt || HuntDefend(n, victim));
+	if (n.role != NpcRole::Guard && !fighting)
 	{
 		n.fearT = 7.f;
 		n.fearX = fx;
@@ -1095,7 +1124,7 @@ void WorldScene::OnNpcHurt(Actor& victim, int attacker)
 	for (Npc& o : m_Npcs)
 	{
 		const Actor& oa = m_Actors[o.actor];
-		if (&o == &n || !Alive(oa) || o.indoors || o.role == NpcRole::Guard || o.stationary)
+		if (&o == &n || !Alive(oa) || o.indoors || o.role == NpcRole::Guard || o.stationary || o.task == NpcTask::Hunt)
 			continue;
 		if (std::fabs(oa.x - victim.x) < 7.f && std::fabs(oa.y - victim.y) < 7.f)
 		{
@@ -1149,6 +1178,10 @@ void WorldScene::NpcRespawn(Actor& a, Npc& n)
 	n.fearT = 0.f;
 	n.away = false;
 	n.askedRumor = -1;
+	n.huntKills = 0;
+	n.huntCd = 30.f;
+	n.surpassed = false;
+	a.monTarget = -1;
 	m_Rumors.ForgetNpc(a.npc);
 	m_Rumors.SetNpc(a.npc, n.village, true);
 	NpcSay(n, L"안녕하세요! 새로 이사 왔어요.", 3.f, false, false);
@@ -1210,7 +1243,7 @@ int WorldScene::ReportFact(RumorFact fact, float x, float y, int victimActor, bo
 		for (const auto& w : witnesses)
 		{
 			Npc& n = m_Npcs[w.first];
-			if (n.role == NpcRole::Guard || n.stationary || n.actor == victimActor)
+			if (n.role == NpcRole::Guard || n.stationary || n.actor == victimActor || n.task == NpcTask::Hunt)
 				continue;
 			n.fearT = std::max(n.fearT, 5.f);
 			n.fearX = x;

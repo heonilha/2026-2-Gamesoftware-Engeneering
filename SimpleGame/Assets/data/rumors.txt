@@ -79,6 +79,20 @@ hearsay: {subject}이(가) {place} 근처에서 괴물을 잡아 준대요.
 exaggerated: {subject}이(가) 괴물을 맨손으로 수십 마리 때려잡았다던데!
 unknown: 누군가 {place} 근처 괴물을 정리해 줬대요.
 
+[rumor hunter_rise]
+valence: 0.6
+heat: 0.6
+safety: 10
+cheer: 6
+trust: 0
+exaggerates: true
+witness: {subject}이(가) 괴물을 {n}마리째 잡는 걸 봤어요. 이젠 웬만한 모험가보다 세다니까요.
+witness: 요즘 {subject} 칼솜씨 봤어요? 사람이 달라졌더라고요.
+hearsay: {place}의 {subject}이(가) 모험가보다 강해졌대요. 마을 근처 괴물은 그 사람이 다 잡는다나.
+hearsay: {subject}이(가) 사냥을 다니더니 실력이 부쩍 늘었대.
+exaggerated: {subject}이(가) 하루에 괴물을 {count} 무더기씩 잡는대! 모험가들 다 굶게 생겼어.
+unknown: {place}에 요즘 사냥 잘하는 사람이 있대요.
+
 [rumor elite_slain]
 valence: 1
 heat: 1.0

@@ -221,6 +221,7 @@
     <ClCompile Include="WorldLife.cpp" />
     <ClCompile Include="WorldNpc.cpp" />
     <ClCompile Include="WorldPk.cpp" />
+    <ClCompile Include="WorldHunt.cpp" />
     <ClCompile Include="WorldSave.cpp" />
     <ClCompile Include="WorldScene.cpp" />
     <ClCompile Include="WorldView.cpp" />
