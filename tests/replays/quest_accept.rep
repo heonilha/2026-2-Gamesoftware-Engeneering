@@ -1,6 +1,6 @@
 haetsal-replay 1
 seed 20261021
-data 87fc9106517d3939
+data b45f1415213bbd5b
 scene 15
 f 0 0 -1 -1 0
 f 36 10 -1 -1 0
@@ -16,8 +16,8 @@ f 306 0 -1 -1 0
 f 336 2 -1 -1 0
 f 456 8 -1 -1 0
 f 576 0 -1 -1 0
-h 300 5b50928f54be80c3 actors=055066e8170a5d28 npcs=5a53fe8aa27aa71a monsters=64a9afa65266a86a rumors=47fe0d7eaf8e51e3 progress=38c47a1e6acb8702
-h 600 fcee860b40be2d71 actors=39c85b0bbef40f37 npcs=324fcb2a2fe3ca10 monsters=b94fa53e5336c1aa rumors=47fe0d7eaf8e51e3 progress=80bf1e020aa365e6
-h 900 c63badf920bbcc19 actors=49dad914ed80f590 npcs=7e583805a0e1457d monsters=284cfd7ee8981c00 rumors=47fe0d7eaf8e51e3 progress=558c1e4c21c2f56b
-h 936 ad8d979225899095 actors=6081e3859593b5be npcs=7973796883c9d278 monsters=f1d32d62ace1a8ff rumors=47fe0d7eaf8e51e3 progress=792997f6d15922c8
+h 300 58bcf43ca840b6e4 actors=e2dd81d76a2bf441 npcs=8ccb1f24a3168b1f monsters=9d2567bef06f6b37 rumors=47fe0d7eaf8e51e3 progress=38c47a1e6acb8702
+h 600 13e6ada53197f5ba actors=c5f0a01dec9842e7 npcs=584dc44a54b5e382 monsters=69872cb2e198ca7e rumors=47fe0d7eaf8e51e3 progress=80bf1e020aa365e6
+h 900 1cffeadcfc9eb357 actors=507ee1c2eea95c63 npcs=03025933b8608d4b monsters=2a8653c424d03dea rumors=6b2bed1bdabd1e53 progress=558c1e4c21c2f56b
+h 936 617071771c57a400 actors=1a83969ae17494d4 npcs=a73f4c9022a34a1a monsters=f5faf89756d01d46 rumors=af1926d94d57aa47 progress=792997f6d15922c8
 end 936

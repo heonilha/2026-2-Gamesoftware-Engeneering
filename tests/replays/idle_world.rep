@@ -1,41 +1,41 @@
 haetsal-replay 1
 seed 20261021
-data 87fc9106517d3939
+data b45f1415213bbd5b
 scene 1
 f 0 0 -1 -1 0
 f 60 200 -1 -1 0
 f 66 0 -1 -1 0
 f 126 200 -1 -1 0
 f 132 0 -1 -1 0
-h 300 22cd340f765a8df1 actors=521efba46b2362c1 npcs=fe3d837631696346 monsters=2b5659ac539aa566 rumors=47fe0d7eaf8e51e3 progress=d8884a873530e82e
-h 600 65ca99ac115f54c3 actors=2b67b8772b1e9ca1 npcs=7ddb253f4c87dedb monsters=39e34be1c9defec6 rumors=47fe0d7eaf8e51e3 progress=f1a6e19e1fc7ffba
-h 900 06d4643b2b6f929d actors=7ef16d79957e51be npcs=2ef85be86da929cc monsters=9b965b1f009fa666 rumors=47fe0d7eaf8e51e3 progress=9d5aa6c9e7275327
-h 1200 74aa3ef34c320858 actors=ab9090f0e82d6ddb npcs=20965cec7f40d0a1 monsters=6a2911388cbff249 rumors=47fe0d7eaf8e51e3 progress=bd0f87e715d8fd62
-h 1500 8a84f87f1b924027 actors=fd8e67341f6ae567 npcs=b8faf0393307c2b9 monsters=45b42a97378bcd84 rumors=5f03618d7a752b74 progress=09d8258da4a78224
-h 1800 ef8283db2a2a1734 actors=2f21666f529f9feb npcs=2e9ddf518f0462fe monsters=2642e813a88cba4a rumors=294868ef240627f1 progress=c781b0ed5774cdc1
-h 2100 c5bb6791871412ba actors=8ddb24257a466e8a npcs=dcf23bd0f63929a6 monsters=b384488e71542b8c rumors=4d3b6e8125446041 progress=5287a0701c40d963
-h 2400 b2042df187a5b8ac actors=b1ee48d5d99f106b npcs=8dd81622ff5606cb monsters=31ff51aed024e1d7 rumors=ead097891ff585de progress=90162b299121eabd
-h 2700 6a6fcc6477d40f62 actors=1038b21213ce88dc npcs=165371ed8d210f59 monsters=969c1141efaf54a3 rumors=3037cedf912a2837 progress=62b9d5d74ae832f9
-h 3000 9a6a61fb0f99c9d1 actors=7ea176b0c3d26daa npcs=2e8376f6e83f29c1 monsters=11e62bcbbd934bef rumors=93533e90cbad360e progress=ea4392d5291fb33f
-h 3300 bffd8b7fd6581ea6 actors=05b93930924ca041 npcs=2f234f13bde6b8d3 monsters=e21c2793e01ad946 rumors=6da7a9651806c023 progress=8a6a609900c45133
-h 3600 11a269276678c9e5 actors=242bbf311cc1f737 npcs=e754a14e86a0246e monsters=aa2d9588a6baf43e rumors=cc5e4ba72fd37486 progress=03ff052d35ccbec5
-h 3900 539fe41f152358ec actors=4ef6ee1820630ff0 npcs=8684e2ce272bb2b8 monsters=fbea0ea111a27e89 rumors=d25f5a450c881352 progress=472bc7afca5924c1
-h 4200 f0ff45d356b3f8dd actors=4dd68e7956f5e103 npcs=a0b0cbd2cc404b14 monsters=87972b66f11b2874 rumors=980f404dcaa206ae progress=c592ba8f7c15759c
-h 4500 012839c3a16aae93 actors=1875d14038e6e564 npcs=db5e22a506e43bca monsters=db17db24f2710f80 rumors=5d6fd18f1e4e8d2e progress=7fed838f2bf0bb68
-h 4800 bdd481abd8ba259c actors=eac60ec343ad6510 npcs=65f1954376c457b6 monsters=cffdd502441fc58c rumors=3bebc583e8ca59eb progress=c5d98933b8700d8a
-h 5100 e3ec9ea8eb61f7a3 actors=9aec609811e7bb37 npcs=f31aeb3ae10ab2a9 monsters=a54d7ff8e97e6f3c rumors=21657bd1611fc366 progress=63dbfb7128b1df2e
-h 5400 88d2336a0dd7883d actors=434fef31d163ad62 npcs=570edd711d4797dd monsters=d3a26cf9540456b2 rumors=c00c37f9c29d991b progress=e23ac1964db895d8
-h 5700 ddb0a0cdd77a776c actors=39be2ac7399f5fd9 npcs=73e372c07994d030 monsters=ed95f7e006d1c895 rumors=6be4d9b3d266f08a progress=f0bcd11aa4f4a4a3
-h 6000 7391f50d34c9358e actors=f0b28ef24c63be27 npcs=63dd28039efdc8b3 monsters=f0fe77b9e7669c54 rumors=0a73a7381ea05918 progress=e4ff03fda2af0d87
-h 6300 23a65c80351d8b07 actors=a9a138e7249c56f0 npcs=2cee58e1da182a3f monsters=1a7ecc68c57eada3 rumors=ecdded743f227cb3 progress=5d5fbffcb9b91ecd
-h 6600 80ea4baa1b9b36f5 actors=f611b8600e5e6c8b npcs=574f0a1a326c4341 monsters=84401c7b403a662d rumors=18f88d6405c013dc progress=5959d17f59f128f9
-h 6900 4943d277328a110b actors=75ae542a50c43cba npcs=91bfccfb9a7933a9 monsters=792e3fa7da274b88 rumors=80131dd8b71f3e99 progress=bce1fe6e32a0107c
-h 7200 bc6e864d92ddfa87 actors=b5b29a01868926a2 npcs=9a865d19fb174335 monsters=87735d16120e1c85 rumors=d480833e985a0fba progress=be134c82b96daef2
-h 7500 3c2f95f32ebc43b9 actors=34fa064e61b98d4f npcs=a3c10f0d190dda8f monsters=70582b497b09140f rumors=e669543eaaba944a progress=c81cdc764895cac4
-h 7800 802f32639d56ffdd actors=6eaf2dd72ac9e438 npcs=cceaa19e15618c2d monsters=e6d0967bfea0e916 rumors=2d5613b18593e13a progress=e9c6a5727d4ce5a8
-h 8100 321eb5d93bb66025 actors=2098e8b1c5fd0798 npcs=9038f475dbd82316 monsters=d553570492eacb6e rumors=2a8801028830b907 progress=a1a44d4aef597eae
-h 8400 b676d35d82dd865c actors=8ef0d7283add755c npcs=95fc3c8dc54bee84 monsters=32368d4d8d213ce3 rumors=6c637b6ee019a5d8 progress=0a61214081886d45
-h 8700 a47fba3ab80f9b23 actors=73baa59a55579676 npcs=1ea556df98290d48 monsters=b8f35242b58a4609 rumors=7e42d896c47e651f progress=5987bb635c84f770
-h 9000 95ea00bd5aa292e3 actors=355d22202e08c6ed npcs=8c960e03c544950c monsters=b8f03b396be7fa93 rumors=5f4b03de85541a41 progress=fa005a561616dee8
-h 9132 39de1a0b69d44731 actors=f54f29612b06e2a6 npcs=2de02909993a0935 monsters=75f628966f9817f3 rumors=38f2dc936bb68acc progress=238bcefe87000a94
+h 300 54c53d5a27035504 actors=3d2c60e7ba048132 npcs=046da54d7ad4994a monsters=e516af2ae89533ed rumors=1db4bebd49ddec0d progress=d8884a873530e82e
+h 600 136d2750ef5aa556 actors=e46c20ba64c92c13 npcs=a168eaf48a3ffd6b monsters=3c0d4071bd9cb3c0 rumors=8f27e2b135396378 progress=f1a6e19e1fc7ffba
+h 900 f1f8b4a4ad8888d5 actors=f35a1d515f00cb40 npcs=a69bdea6f7978708 monsters=6b51d5ac9281d095 rumors=4abf59e06476ca30 progress=9d5aa6c9e7275327
+h 1200 900fdb4d435a3110 actors=dfd377135229ce2e npcs=875f92206ffeac2f monsters=78a718c3a39f5a47 rumors=aaeef5bf9a784e03 progress=bd0f87e715d8fd62
+h 1500 0e6c2590f4babd2d actors=362506cab6ea5f4c npcs=373c0d2cd3a638c9 monsters=3139b0ddf74f22bf rumors=395a0a7f166091d9 progress=09d8258da4a78224
+h 1800 d813281c0b20f053 actors=96fdb4723419a998 npcs=4317453679facdbf monsters=2bfb78d9ef30ec4c rumors=d616332c9dbfacbc progress=c781b0ed5774cdc1
+h 2100 80ce47b54f60421d actors=12ce9e7c6b2f0f93 npcs=f4547e427c3c4d88 monsters=2d93424332c932c3 rumors=c1552d74f3d60413 progress=5287a0701c40d963
+h 2400 7aa41cd5732143d9 actors=041d058cd31db24a npcs=7b1657344a842932 monsters=93867cf3f2dbcf0c rumors=2460e17bb1279234 progress=90162b299121eabd
+h 2700 2d5d35605d289b44 actors=15c9458f769216cb npcs=b4c85fcaac85c002 monsters=a7491997abf2c1aa rumors=80c9c71fe3d6f771 progress=62b9d5d74ae832f9
+h 3000 4a49548c97164170 actors=b5cf477b2a78af8a npcs=c2ab2ed352d66628 monsters=17d7d435004811a9 rumors=17abd0856a41a2dd progress=ea4392d5291fb33f
+h 3300 eaed6faa5c78a14f actors=baa231b3b140a854 npcs=072de8ebd16f4020 monsters=2df1bb5c9464b15e rumors=e93098020c031780 progress=8a6a609900c45133
+h 3600 d5b1bea58daeaf2d actors=2bd3b234661db9fc npcs=0076b24a73c8d00a monsters=e92425fe590a0277 rumors=5671655b75ff3668 progress=03ff052d35ccbec5
+h 3900 728fa0818a1f6c74 actors=df06f5b309cc701d npcs=258f85f707d3b83e monsters=e4531f6c24873e77 rumors=414ea6f2651433b3 progress=472bc7afca5924c1
+h 4200 94b84d3827a4bf93 actors=45c3a0ef81d0e5a8 npcs=af4efc272a553bee monsters=27122133bb5bf07d rumors=dd9c58a6f2f02856 progress=c592ba8f7c15759c
+h 4500 af605b8e6ea57c14 actors=8b8978141c999d24 npcs=8d2818cc103f61d1 monsters=0e6424d919603b15 rumors=1fdfde04cfec2a56 progress=7fed838f2bf0bb68
+h 4800 754978b1b46732d4 actors=9275f4982345a22e npcs=5ccb2f7d723e5cd4 monsters=9b8ca6d7fd67312a rumors=f910e247193f0ed5 progress=c5d98933b8700d8a
+h 5100 3f1ffe80b2d75ac1 actors=cdf0994bbf3b576e npcs=408579aeb6a0eafb monsters=f31877344f97f9de rumors=30c2beaa176935c5 progress=63dbfb7128b1df2e
+h 5400 34b6e3adf83c3d5e actors=e0217213032bca18 npcs=02e26adf143d4a8a monsters=8b4314f2c143e9eb rumors=cc40c137378c09ae progress=e23ac1964db895d8
+h 5700 f6c0e43635bec763 actors=69b5de6f6665ae50 npcs=4c35ed19a62662d5 monsters=b94d4d32c3503355 rumors=253250ba1e1db5ed progress=f0bcd11aa4f4a4a3
+h 6000 4729883ec70f5f14 actors=971162a3457d4afe npcs=593bdf2c7fa23cb8 monsters=f9a22c362331000f rumors=11eef845e3650606 progress=e4ff03fda2af0d87
+h 6300 1a69c31b321cd06e actors=c70d6449a484e167 npcs=75356ccd40df2a14 monsters=df40491fcf6427f2 rumors=597e399892ccec65 progress=5d5fbffcb9b91ecd
+h 6600 2ee5a8a1c4773de6 actors=6f07de4bdc347138 npcs=06c126cef0fca648 monsters=19cec061a66da78b rumors=e62f0ca1c951265c progress=5959d17f59f128f9
+h 6900 35aa06e76b6b1977 actors=2cf3c43f7494b4c6 npcs=f51b0ba587e9e98e monsters=38e69aaf6f22487f rumors=51e374b97a564747 progress=bce1fe6e32a0107c
+h 7200 68c48c73dc552dab actors=8cca7b41c3401575 npcs=d034d2b174e84a1e monsters=705445deba85693f rumors=38a31f820f234b76 progress=be134c82b96daef2
+h 7500 d11dd342ea928c50 actors=89b6cac54a35142c npcs=0d16929b940df9ed monsters=94d7fb53cd2d3fe7 rumors=82fe3cbc11a366bf progress=c81cdc764895cac4
+h 7800 d26eb1bd64a1d9ee actors=14cd3b11344dea98 npcs=d5ef0bce588d98a8 monsters=5a8515c726cd7758 rumors=4a25471a4509f39b progress=e9c6a5727d4ce5a8
+h 8100 6f1362d34fb6c1dd actors=6b55dd4d8af27b43 npcs=ae03692767298fb6 monsters=d4b70fdab77a438c rumors=ef041d901ecbd534 progress=a1a44d4aef597eae
+h 8400 9e4286d36c32d20b actors=293d049a7323f1ff npcs=2ae83cf6525d24b5 monsters=f231c9c2c785be82 rumors=163caaeabc20fcb9 progress=0a61214081886d45
+h 8700 07b5f6f9714a3933 actors=b6a3df9947f205f8 npcs=e8e0d60def488490 monsters=b1f0ce7bd6495f4c rumors=e1bd6e73d7ad2372 progress=5987bb635c84f770
+h 9000 06dff5b3e62e7e37 actors=cdf912860423b04f npcs=4d6d55c3f8a53ff0 monsters=d05c45cf81724e17 rumors=fc21fc5a64124b30 progress=fa005a561616dee8
+h 9132 d2aa65f2937c6486 actors=2bf2fe7b05203a44 npcs=27bfd28f94bf7b63 monsters=f5c1a085b00f8c13 rumors=978227ba3332e861 progress=238bcefe87000a94
 end 9132
